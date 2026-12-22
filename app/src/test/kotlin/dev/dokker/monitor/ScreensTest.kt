@@ -66,6 +66,18 @@ class ScreensTest {
         shot("live-ignition-off")
     }
 
+    @Test fun connectionLost() {
+        show(MonitorUiState(driven.copy(phase = Phase.RECONNECTING, message = "Connection lost. Reconnecting")), Tab.LIVE)
+        compose.onNodeWithText("Connection lost. Reconnecting. Values are not updating.").assertIsDisplayed()
+        shot("live-reconnecting")
+    }
+
+    @Test fun connectionGivenUp() {
+        show(MonitorUiState(driven.copy(phase = Phase.FAILED, message = "The connection to the adapter was lost.")), Tab.LIVE)
+        compose.onNodeWithText("Disconnected. Values are not updating.").assertIsDisplayed()
+        shot("live-failed")
+    }
+
     @Test fun faults() {
         var asked = 0
         show(MonitorUiState(driven, simulated = true), Tab.FAULTS, actions = MonitorActions(readFaults = { asked++ }))

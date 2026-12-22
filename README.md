@@ -8,15 +8,15 @@ The app only reads. It cannot clear fault codes, change settings or move any par
 
 ## Features
 
-**Status:** the code for the first version is written. The `core` tests passed with the simulated car, but the Android app has not been compiled yet, and nothing has been tried with a real adapter or car.
+**Status:** the app builds, and its tests pass with the simulated car. Nothing has been tried with a real adapter or car.
 
-First version, written but not yet confirmed on a phone:
+First version, built and tested with the simulated car only:
 
-- [ ] Connect to a paired classic Bluetooth adapter that accepts ELM327 commands
-- [ ] Simulated car, for use without an adapter
-- [ ] Scan of the standard values the car supports, shown live
-- [ ] Stored and pending fault codes, and engine light status
-- [ ] Shareable raw log of the conversation with the car
+- [ ] Connect to a paired classic Bluetooth adapter that accepts ELM327 commands (written, needs a real adapter to test)
+- [x] Simulated car, for use without an adapter
+- [x] Scan of the standard values the car supports, shown live
+- [x] Stored and pending fault codes, and engine light status
+- [x] Shareable raw log of the conversation with the car
 
 Planned:
 
@@ -33,7 +33,7 @@ Tick an item, and update the status, when it is built and tested.
 
 ### Build
 
-Open the folder in Android Studio, or run:
+You need a Java Development Kit (17 or later, tested with 21) and the Android SDK, platform 36. Open the folder in Android Studio, or run:
 
 ```sh
 ./gradlew :core:test :app:testDebugUnitTest

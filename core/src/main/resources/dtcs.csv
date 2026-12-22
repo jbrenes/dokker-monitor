@@ -1,0 +1,45 @@
+# Generic (SAE) fault codes that are plausible on a small turbo diesel.
+P0016,Crankshaft and camshaft positions do not match
+P0087,Fuel rail pressure too low
+P0088,Fuel rail pressure too high
+P0093,Large fuel system leak detected
+P0100,Air flow sensor circuit
+P0101,Air flow sensor out of range
+P0102,Air flow sensor signal low
+P0103,Air flow sensor signal high
+P0105,Intake pressure sensor circuit
+P0110,Intake air temperature sensor circuit
+P0115,Coolant temperature sensor circuit
+P0120,Throttle or pedal position sensor A circuit
+P0180,Fuel temperature sensor A circuit
+P0190,Fuel rail pressure sensor circuit
+P0200,Injector circuit
+P0201,Injector circuit: cylinder 1
+P0202,Injector circuit: cylinder 2
+P0203,Injector circuit: cylinder 3
+P0204,Injector circuit: cylinder 4
+P0234,Turbo overboost
+P0299,Turbo underboost
+P0335,Crankshaft position sensor A circuit
+P0340,Camshaft position sensor A circuit
+P0380,Glow plug or heater circuit A
+P0400,Exhaust gas recirculation flow
+P0401,Exhaust gas recirculation flow too low
+P0402,Exhaust gas recirculation flow too high
+P0403,Exhaust gas recirculation control circuit
+P0470,Exhaust pressure sensor circuit
+P0500,Vehicle speed sensor
+P0560,System voltage
+P0562,System voltage low
+P0563,System voltage high
+P0606,Engine computer processor fault
+P0670,Glow plug control module circuit
+P0704,Clutch switch input circuit
+P2002,Particulate filter efficiency below threshold
+P2263,Turbo boost system performance
+P2452,Particulate filter pressure sensor circuit
+P2453,Particulate filter pressure sensor out of range
+P2463,Particulate filter soot build-up
+U0100,Lost communication with the engine computer
+U0121,Lost communication with the ABS module
+U0155,Lost communication with the instrument cluster

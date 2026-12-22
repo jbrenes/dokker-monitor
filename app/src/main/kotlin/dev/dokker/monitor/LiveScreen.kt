@@ -44,7 +44,7 @@ import dev.dokker.obd.Reading
 private const val STALE_ALPHA = 0.45f
 
 @Composable
-fun LiveScreen(car: CarState) {
+fun LiveScreen(car: CarState, now: Long) {
     val known = car.supportedPids.mapNotNull { Pids.definitions[it] }
     val (gauges, tiles) = known.partition { it.pid == Pids.SPEED || it.pid == Pids.RPM }
     LazyVerticalGrid(
@@ -58,20 +58,20 @@ fun LiveScreen(car: CarState) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
                     for (definition in gauges.sortedByDescending { it.pid }) {
-                        Gauge(definition, car.readings[definition.pid], car.live, Modifier.weight(1f, fill = false).widthIn(max = 220.dp))
+                        Gauge(definition, car.readings[definition.pid], now, car.live, Modifier.weight(1f, fill = false).widthIn(max = 220.dp))
                     }
                 }
             }
         }
-        items(tiles, key = { it.pid }) { ValueTile(it.name, it, car.readings[it.pid], car.live) }
-        car.voltage?.let { volts ->
-            item { Tile("Battery at the socket", "%.1f".format(volts), "V", dimmed = !car.live) }
+        items(tiles, key = { it.pid }) { ValueTile(it.name, it, car.readings[it.pid], now, car.live) }
+        car.battery?.let { battery ->
+            item { Tile("Battery at the socket", "%.1f".format(battery.value), "V", dimmed = !car.live || battery.isOld(now), history = battery.history.map { it.value }) }
         }
     }
 }
 
 @Composable
-private fun Gauge(definition: PidDefinition, reading: Reading?, live: Boolean, modifier: Modifier) {
+private fun Gauge(definition: PidDefinition, reading: Reading?, now: Long, live: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val text = reading?.let { definition.format(it.value) } ?: "–"
     val fraction = reading?.let { ((it.value - definition.min) / (definition.max - definition.min)).coerceIn(0.0, 1.0).toFloat() } ?: 0f
@@ -79,7 +79,7 @@ private fun Gauge(definition: PidDefinition, reading: Reading?, live: Boolean, m
         contentAlignment = Alignment.Center,
         modifier = modifier
             .aspectRatio(1.1f)
-            .alpha(if (live && reading?.stale != true) 1f else STALE_ALPHA)
+            .alpha(if (live && reading?.isOld(now) != true) 1f else STALE_ALPHA)
             .clearAndSetSemantics { contentDescription = "${definition.name}: $text ${definition.unit}" },
     ) {
         Canvas(Modifier.fillMaxSize().padding(8.dp)) {
@@ -99,13 +99,13 @@ private fun Gauge(definition: PidDefinition, reading: Reading?, live: Boolean, m
 }
 
 @Composable
-private fun ValueTile(title: String, definition: PidDefinition, reading: Reading?, live: Boolean) {
+private fun ValueTile(title: String, definition: PidDefinition, reading: Reading?, now: Long, live: Boolean) {
     Tile(
         title = title,
         value = reading?.let { definition.format(it.value) } ?: "–",
         unit = definition.unit,
-        dimmed = !live || reading?.stale == true,
-        history = reading?.history.orEmpty(),
+        dimmed = !live || reading?.isOld(now) == true,
+        history = reading?.history.orEmpty().map { it.value },
     )
 }
 

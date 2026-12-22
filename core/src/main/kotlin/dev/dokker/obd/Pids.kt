@@ -48,6 +48,10 @@ object Pids {
         }.associateBy { it.pid }
     }
 
+    /** The PIDs marked in the four data bytes of a "which values exist" answer. */
+    fun maskBits(block: Int, data: IntArray): List<Int> =
+        (0 until minOf(32, data.size * 8)).filter { data[it / 8] and (0x80 shr (it % 8)) != 0 }.map { block + it + 1 }
+
     /** PIDs that only say which other PIDs exist. */
     fun isSupportMask(pid: Int) = pid % 0x20 == 0
 }

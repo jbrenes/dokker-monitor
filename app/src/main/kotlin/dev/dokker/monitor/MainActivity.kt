@@ -74,6 +74,10 @@ class MainActivity : ComponentActivity() {
                         turnOnBluetooth = { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) },
                         openBluetoothSettings = { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
                         shareLog = { shareLog(model.logText()) },
+                        log = model.logSource,
+                        clearLog = model::clearLog,
+                        runPreset = model::runPreset,
+                        setPaused = model::setPaused,
                     ),
                 )
             }

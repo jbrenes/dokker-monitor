@@ -1,0 +1,14 @@
+# What a car computer means when it refuses a request (7F, service, code).
+10,Refused without a reason
+11,Service not supported
+12,Not supported
+13,Wrong message length
+14,The reply would be too long
+21,Busy. Try again later
+22,Conditions not right. Try again later
+31,Not available
+33,Locked behind security access
+72,Failed for a general reason
+78,Wait: the answer is coming
+7E,Not available in the current mode
+7F,Service not available in the current mode

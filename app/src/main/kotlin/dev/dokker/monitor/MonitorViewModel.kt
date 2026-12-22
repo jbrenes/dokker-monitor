@@ -2,31 +2,48 @@ package dev.dokker.monitor
 
 import android.bluetooth.BluetoothDevice
 import android.os.Build
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.dokker.obd.CarSession
 import dev.dokker.obd.CarState
 import dev.dokker.obd.ObdTransport
 import dev.dokker.obd.SessionLog
+import dev.dokker.obd.SimScenario
 import dev.dokker.obd.SimulatedElm327
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class MonitorUiState(val car: CarState = CarState(), val simulated: Boolean = false)
+/** [now] is on the same clock as the times in [car]. It moves on its own, so ages keep counting in silence. */
+data class MonitorUiState(val car: CarState = CarState(), val simulated: Boolean = false, val now: Long = 0)
 
 class MonitorViewModel : ViewModel() {
-    private val mutableUi = MutableStateFlow(MonitorUiState())
+    // Keeps counting while the phone sleeps, unlike System.nanoTime.
+    private val clock = SystemClock::elapsedRealtime
+    private val mutableUi = MutableStateFlow(MonitorUiState(now = clock()))
     val ui: StateFlow<MonitorUiState> = mutableUi.asStateFlow()
 
     private val log = SessionLog()
+    val logSource = LogSource({ log.lastId }, log::entries)
     private var session: CarSession? = null
     private var job: Job? = null
 
-    fun connectSimulator() = start(simulated = true) { SimulatedElm327() }
+    init {
+        viewModelScope.launch {
+            while (true) {
+                mutableUi.update { it.copy(now = clock()) }
+                delay(TICK_MS)
+            }
+        }
+    }
+
+    fun connectSimulator(scenario: SimScenario) = start(simulated = true) { SimulatedElm327(scenario = scenario, now = clock) }
 
     fun connect(device: BluetoothDevice) = start(simulated = false) { BluetoothTransport(device) }
 
@@ -36,9 +53,9 @@ class MonitorViewModel : ViewModel() {
             previous?.cancelAndJoin()
             log.clear()
             log.add("Dokker Monitor, Android ${Build.VERSION.RELEASE}" + if (simulated) ", SIMULATED CAR" else "")
-            val current = CarSession(transport, log::add)
+            val current = CarSession(transport, log::add, clock)
             session = current
-            launch { current.state.collect { mutableUi.value = MonitorUiState(it, simulated) } }
+            launch { current.state.collect { mutableUi.value = MonitorUiState(it, simulated, clock()) } }
             current.run()
         }
     }
@@ -48,7 +65,7 @@ class MonitorViewModel : ViewModel() {
         job = viewModelScope.launch {
             previous?.cancelAndJoin()
             session = null
-            mutableUi.value = MonitorUiState()
+            mutableUi.value = MonitorUiState(now = clock())
         }
     }
 
@@ -56,5 +73,19 @@ class MonitorViewModel : ViewModel() {
         session?.requestFaultScan()
     }
 
+    fun runPreset(request: String) {
+        session?.runPreset(request)
+    }
+
+    fun setPaused(paused: Boolean) {
+        session?.setPaused(paused)
+    }
+
+    fun clearLog() = log.clear()
+
     fun logText(): String = log.text()
+
+    private companion object {
+        const val TICK_MS = 250L
+    }
 }

@@ -2,54 +2,62 @@ package dev.dokker.obd
 
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
-enum class Phase { IDLE, CONNECTING, CONNECTED, RECONNECTING, FAILED }
-
-/** [stale] is true when the latest attempt to refresh the value failed. */
-data class Reading(val value: Double, val history: List<Double>, val stale: Boolean = false)
-
-data class CarState(
-    val phase: Phase = Phase.IDLE,
-    /** What is happening now, or why it failed. */
-    val message: String = "",
-    val adapter: String = "",
-    val protocol: String = "",
-    val vin: String? = null,
-    val supported: Map<String, Set<Int>> = emptyMap(),
-    val readings: Map<Int, Reading> = emptyMap(),
-    val voltage: Double? = null,
-    val faults: FaultReport? = null,
-    val readingFaults: Boolean = false,
-    /** False when the link works but the car went quiet, usually because the ignition is off. */
-    val carAnswering: Boolean = true,
-) {
-    val supportedPids: Set<Int> get() = supported.values.flatten().toSortedSet()
-    val live: Boolean get() = phase == Phase.CONNECTED && carAnswering
-}
-
-/** Connects, scans the car and keeps values fresh until [run] is cancelled or gives up. */
+/**
+ * Connects, scans the car and keeps values fresh until [run] is cancelled or gives up.
+ *
+ * Everything that talks to the adapter runs in one loop, one task at a time, so two requests can
+ * never overlap. The public functions only add to that queue.
+ */
 class CarSession(
     private val newTransport: () -> ObdTransport,
-    private val log: (String) -> Unit = {},
+    private val log: (LogEntry) -> Unit = {},
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val mutableState = MutableStateFlow(CarState())
     val state: StateFlow<CarState> = mutableState.asStateFlow()
 
-    /** Only ends the wait early. The request itself is [CarState.readingFaults]. */
+    private sealed interface Task {
+        data class Preset(val request: String) : Task
+    }
+
+    private val tasks = Channel<Task>(Channel.UNLIMITED)
+
+    /** Only ends a wait early. The work itself is in [tasks] or in the state. */
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
     fun requestFaultScan() {
         if (state.value.phase != Phase.CONNECTED) return
         mutableState.update { it.copy(readingFaults = true) }
+        wake.trySend(Unit)
+    }
+
+    /** Sends one request from presets.csv between two live values. */
+    fun runPreset(request: String) {
+        require(Presets.all.any { it.request == request }) { "Not a preset: $request" }
+        val car = state.value
+        if (car.phase != Phase.CONNECTED || car.preset?.running == true) return
+        mutableState.update { it.copy(preset = PresetRun(request, running = true)) }
+        add(Task.Preset(request))
+    }
+
+    fun setPaused(paused: Boolean) {
+        mutableState.update { it.copy(paused = paused) }
+        wake.trySend(Unit)
+    }
+
+    private fun add(task: Task) {
+        tasks.trySend(task)
         wake.trySend(Unit)
     }
 
@@ -64,93 +72,159 @@ class CarSession(
                     attempt = 0
                 }
             } catch (e: IOException) {
-                log("! ${e.message}")
                 val message = e.message ?: "The connection failed."
+                log(LogEntry(Direction.NOTE, "! $message", error = true))
+                linkLost(message)
                 if (!everConnected || attempt == RETRY_DELAYS_MS.size) {
-                    mutableState.update { it.copy(phase = Phase.FAILED, message = message, readingFaults = false) }
+                    mutableState.update { it.copy(phase = Phase.FAILED, message = message) }
                     return
                 }
-                mutableState.update { it.copy(phase = Phase.RECONNECTING, message = "Connection lost. Reconnecting", readingFaults = false) }
+                mutableState.update { it.copy(phase = Phase.RECONNECTING, message = "Connection lost. Reconnecting") }
                 delay(RETRY_DELAYS_MS[attempt++])
             }
         }
     }
 
-    private suspend fun connectOnce(onConnected: () -> Unit) {
+    /** Work that was waiting or running cannot finish on a new link, so say so instead of leaving it hanging. */
+    private fun linkLost(message: String) {
+        while (tasks.tryReceive().isSuccess) Unit
+        mutableState.update { car ->
+            car.copy(
+                adapterReady = false, carHeard = false, readingFaults = false, lastError = message,
+                preset = car.preset?.let { if (it.running) it.copy(running = false, result = message) else it },
+            )
+        }
+    }
+
+    private suspend fun connectOnce(onConnected: () -> Unit): Unit = coroutineScope {
         val link = newTransport()
+        val watcher = launch { watchAnswers() }
         try {
             link.connect()
-            val elm = Elm327(link, log)
+            val elm = Elm327(link, ::record, now, ::ecuReplied)
+            elm.reset()
+            mutableState.update { it.copy(adapterReady = true, adapter = elm.name) }
             step("Finding the car")
-            elm.initialise()
+            elm.findCar()
             val reader = ObdReader(elm)
             step("Checking what the car can report")
             val supported = reader.supportedPids()
-            val vin = reader.vin()
+            // Saved results belong to one car, so a missed VIN is worth a second try.
+            val vin = reader.vin() ?: reader.vin()
             step("Reading fault codes")
             val faults = reader.faults()
             mutableState.update {
                 it.copy(
-                    phase = Phase.CONNECTED, message = "", adapter = elm.name, protocol = elm.protocol,
+                    phase = Phase.CONNECTED, message = "", protocol = elm.protocol,
                     vin = vin, supported = supported, faults = faults, readingFaults = false,
-                    carAnswering = true,
                 )
             }
             onConnected()
             poll(elm, reader)
         } finally {
+            watcher.cancel()
             withContext(NonCancellable) { link.close() }
         }
     }
 
     private fun step(message: String) = mutableState.update { it.copy(message = message) }
 
-    /** Always asks for the value that is most overdue, so slow values still get their turn. */
+    private fun record(entry: LogEntry) {
+        log(entry)
+        if (entry.error) mutableState.update { it.copy(lastError = entry.explanation.ifEmpty { entry.text }) }
+    }
+
+    private fun ecuReplied(ecu: String) = mutableState.update {
+        it.copy(ecuReplies = it.ecuReplies + (ecu to now()), carHeard = true, carAnswering = true)
+    }
+
+    /** Notices silence on its own, even while a request is still waiting for its reply. */
+    private suspend fun watchAnswers() {
+        while (true) {
+            val last = state.value.lastEcuReplyAt
+            val answering = last != null && now() - last < QUIET_AFTER_MS
+            if (answering != state.value.carAnswering) mutableState.update { it.copy(carAnswering = answering) }
+            delay(WATCH_MS)
+        }
+    }
+
+    /** Runs waiting tasks first. Otherwise asks for the value that is most overdue, so slow values still get their turn. */
     private suspend fun poll(elm: Elm327, reader: ObdReader): Nothing {
         val dueAt = state.value.supportedPids.mapNotNull { Pids.definitions[it] }.associateWithTo(LinkedHashMap()) { 0L }
         var voltageDueAt = 0L
-        var failuresInARow = 0
         while (true) {
+            tasks.tryReceive().getOrNull()?.let { run(it, elm) }
             if (state.value.readingFaults) {
                 val faults = reader.faults()
                 mutableState.update { it.copy(faults = faults, readingFaults = false) }
             }
+            // Something has to be asked now and then, or silence would look like a car that stopped answering.
+            val keepAliveAt = (state.value.lastEcuReplyAt ?: 0) + KEEP_ALIVE_MS
+            if (state.value.paused) {
+                if (now() >= keepAliveAt) elm.query("0100")
+                pauseUntil(maxOf(keepAliveAt, now() + if (state.value.carAnswering) IDLE_MS else QUIET_RETRY_MS))
+                continue
+            }
             if (now() >= voltageDueAt) {
-                val volts = elm.voltage()
-                mutableState.update { it.copy(voltage = volts) }
+                elm.voltage()?.let { volts ->
+                    mutableState.update { it.copy(battery = it.battery.with(volts, Rate.SLOW)) }
+                }
                 voltageDueAt = now() + Rate.SLOW.intervalMs
             }
             val next = dueAt.minByOrNull { it.value }
-            val wait = minOf(next?.value ?: Long.MAX_VALUE, voltageDueAt) - now()
-            if (wait > 0) {
-                // Wake early if someone asks for fault codes.
-                withTimeoutOrNull(wait) { wake.receive() }
+            val nextAt = minOf(next?.value ?: Long.MAX_VALUE, voltageDueAt, keepAliveAt)
+            if (nextAt > now()) {
+                pauseUntil(nextAt)
                 continue
             }
-            val definition = next!!.key
-            val value = reader.read(definition)
-            dueAt[definition] = now() + definition.rate.intervalMs
-            failuresInARow = if (value == null) failuresInARow + 1 else 0
-            val answering = failuresInARow < QUIET_AFTER
-            mutableState.update { it.withReading(definition.pid, value).copy(carAnswering = answering) }
-            if (!answering) delay(QUIET_RETRY_MS)
+            if (next == null || next.value > now()) {
+                elm.query("0100")
+            } else {
+                val definition = next.key
+                val value = reader.read(definition)
+                dueAt[definition] = now() + definition.rate.intervalMs
+                if (value != null) mutableState.update {
+                    it.copy(readings = it.readings + (definition.pid to it.readings[definition.pid].with(value, definition.rate)))
+                }
+            }
+            if (!state.value.carAnswering) pauseUntil(now() + QUIET_RETRY_MS)
         }
     }
 
-    private fun CarState.withReading(pid: Int, value: Double?): CarState {
-        val old = readings[pid]
-        val updated = when {
-            value != null -> Reading(value, (old?.history.orEmpty() + value).takeLast(HISTORY))
-            old != null -> old.copy(stale = true)
-            else -> return this
-        }
-        return copy(readings = readings + (pid to updated))
+    /** Waits, but wakes early when there is something to do. */
+    private suspend fun pauseUntil(time: Long) {
+        val wait = time - now()
+        if (wait > 0) withTimeoutOrNull(wait) { wake.receive() }
     }
+
+    private suspend fun run(task: Task, elm: Elm327) = when (task) {
+        is Task.Preset -> preset(task.request, elm)
+    }
+
+    private suspend fun preset(request: String, elm: Elm327) {
+        val (exchange) = if (Explainer.isCarRequest(request)) elm.ask(request) else {
+            val start = now()
+            Exchange(request, elm.command(request), now() - start) to null
+        }
+        mutableState.update {
+            it.copy(
+                preset = PresetRun(
+                    request, running = false, lines = exchange.lines, responseMs = exchange.responseMs,
+                    result = Explainer.reply(request, exchange.lines, elm.headerDigits),
+                ),
+            )
+        }
+    }
+
+    private fun Reading?.with(value: Double, rate: Rate): Reading =
+        this?.next(value, now()) ?: Reading.first(value, now(), rate.intervalMs)
 
     private companion object {
         val RETRY_DELAYS_MS = listOf(1_000L, 2_000L, 5_000L, 10_000L)
-        const val HISTORY = 60
-        const val QUIET_AFTER = 8
+        const val QUIET_AFTER_MS = 4_000L
         const val QUIET_RETRY_MS = 1_000L
+        const val KEEP_ALIVE_MS = 2_500L
+        const val WATCH_MS = 250L
+        const val IDLE_MS = 100L
     }
 }

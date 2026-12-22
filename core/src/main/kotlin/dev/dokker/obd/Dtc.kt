@@ -5,6 +5,10 @@ data class Dtc(val code: String, val ecu: String) {
     val description: String? get() = descriptions[code]
 
     companion object {
+        /** The codes in a service 03 or 07 answer: answer byte, number of codes, then two bytes for each code. */
+        fun decodeAll(data: IntArray): List<String> = data.drop(2).chunked(2)
+            .filter { it.size == 2 && (it[0] != 0 || it[1] != 0) }.map { decode(it[0], it[1]) }
+
         private val descriptions: Map<String, String> by lazy {
             resourceRows("/dtcs.csv", 2).associate { it[0] to it[1] }
         }

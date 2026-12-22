@@ -1,35 +1,43 @@
 package dev.dokker.monitor
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import dev.dokker.obd.CarState
 import dev.dokker.obd.Phase
+import dev.dokker.obd.SimScenario
 
 /** Digits of equal width, so changing numbers do not jump around. */
 fun TextStyle.tabular() = copy(fontFeatureSettings = "tnum")
 
 @Composable
-fun ConnectionScreen(ui: MonitorUiState, bluetooth: BluetoothStatus, actions: MonitorActions) {
+fun ConnectionScreen(ui: MonitorUiState, bluetooth: BluetoothStatus, actions: MonitorActions, openTool: (Tool) -> Unit) {
     val car = ui.car
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         when (car.phase) {
@@ -37,30 +45,22 @@ fun ConnectionScreen(ui: MonitorUiState, bluetooth: BluetoothStatus, actions: Mo
             Phase.CONNECTING, Phase.RECONNECTING -> Connecting(car, actions)
             Phase.IDLE, Phase.FAILED -> Choose(car, bluetooth, actions)
         }
+        Tools(openTool)
     }
 }
 
 @Composable
 private fun Connected(car: CarState, actions: MonitorActions) {
-    Text("Connected", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 16.dp))
+    Text("This car", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 16.dp))
     Detail("Adapter", car.adapter)
     Detail("Car connection", car.protocol)
     Detail("Vehicle number (VIN)", car.vin ?: "Not reported")
     Detail("Computers answering", car.supported.keys.joinToString().ifEmpty { "None" })
     Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(onClick = actions.disconnect) { Text("Disconnect") }
-        OutlinedButton(onClick = actions.shareLog) { Text("Share log") }
+        ShareLogButton(actions.shareLog)
     }
-    LogNote()
 }
-
-@Composable
-private fun LogNote() = Text(
-    "The log holds the raw messages between the app and the car, including the vehicle number.",
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    style = MaterialTheme.typography.bodyMedium,
-    modifier = Modifier.padding(top = 12.dp),
-)
 
 @Composable
 private fun Detail(label: String, value: String) {
@@ -84,9 +84,9 @@ private fun Connecting(car: CarState, actions: MonitorActions) {
 private fun Choose(car: CarState, bluetooth: BluetoothStatus, actions: MonitorActions) {
     val colors = MaterialTheme.colorScheme
     if (car.phase == Phase.FAILED) {
-        Text("Not connected", style = MaterialTheme.typography.headlineSmall, color = colors.error)
+        Text("What went wrong", style = MaterialTheme.typography.headlineSmall, color = colors.error)
         Text(car.message, Modifier.padding(top = 4.dp))
-        TextButton(onClick = actions.shareLog, modifier = Modifier.padding(bottom = 16.dp)) { Text("Share log") }
+        Column(Modifier.padding(top = 8.dp, bottom = 16.dp)) { ShareLogButton(actions.shareLog) }
     }
     Text("Your adapter", style = MaterialTheme.typography.headlineSmall)
     when (bluetooth) {
@@ -104,7 +104,38 @@ private fun Choose(car: CarState, bluetooth: BluetoothStatus, actions: MonitorAc
     HorizontalDivider(Modifier.padding(vertical = 24.dp), color = colors.outlineVariant)
     Text("No adapter yet?", style = MaterialTheme.typography.titleLarge)
     Hint("Try the app with a simulated Dokker on a short drive.")
-    Button(onClick = actions.connectSimulator) { Text("Start simulated car") }
+    Simulator(actions)
+}
+
+@Composable
+private fun Simulator(actions: MonitorActions) {
+    var scenario by rememberSaveable { mutableStateOf(SimScenario.NORMAL) }
+    var choosing by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Situation:", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box {
+            TextButton(onClick = { choosing = true }) { Text(scenario.label) }
+            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                for (option in SimScenario.entries) DropdownMenuItem(
+                    text = { Text(option.label) },
+                    onClick = {
+                        scenario = option
+                        choosing = false
+                    },
+                )
+            }
+        }
+    }
+    Button(onClick = { actions.connectSimulator(scenario) }) { Text("Start simulated car") }
+}
+
+/** Screens for testing the connection and the car. */
+@Composable
+private fun Tools(open: (Tool) -> Unit) {
+    HorizontalDivider(Modifier.padding(top = 24.dp, bottom = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    Text("Tools", style = MaterialTheme.typography.titleLarge)
+    Hint("Debug shows the messages between the app and the car, and sends test requests.")
+    OutlinedButton(onClick = { open(Tool.DEBUG) }) { Text("Open debug screen") }
 }
 
 @Composable

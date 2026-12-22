@@ -2,11 +2,17 @@ package dev.dokker.obd
 
 /** One complete message from one car computer, with the CAN framing removed. */
 class EcuMessage(val ecu: String, val data: IntArray) {
-    override fun toString() = "$ecu:" + data.joinToString("") { "%02X".format(it) }
+    val hex: String get() = data.joinToString("") { "%02X".format(it) }
+    override fun toString() = "$ecu:$hex"
 }
 
 sealed interface Reply {
     data class Data(val messages: List<EcuMessage>) : Reply
+    /** A computer answered, but refused the request. */
+    data class Refused(val ecu: String, val service: Int, val code: Int) : Reply {
+        /** The computer needs more time. The real answer comes later. */
+        val wait: Boolean get() = code == 0x78
+    }
     /** Nobody answered this request. Usually the value is not supported. */
     data object NoData : Reply
     /** The adapter could not talk on the car's bus. */
@@ -18,6 +24,14 @@ sealed interface Reply {
 /** Turns ELM327 text (headers on, CAN) into messages, joining multi-frame ISO-TP replies. */
 object ReplyParser {
     private val busErrors = listOf("UNABLE TO CONNECT", "CAN ERROR", "BUS ERROR", "BUS INIT", "BUS BUSY", "FB ERROR")
+
+    /** Splits a line into the sender and its bytes, or returns null if it is not a CAN frame. */
+    fun frame(raw: String, headerDigits: Int): Pair<String, IntArray>? {
+        val hex = raw.trim().uppercase().replace(" ", "")
+        val payload = hex.drop(headerDigits)
+        if (payload.length !in 2..16 || payload.length % 2 != 0 || !hex.all { it in "0123456789ABCDEF" }) return null
+        return hex.take(headerDigits) to payload.chunked(2).map { it.toInt(16) }.toIntArray()
+    }
 
     fun parse(lines: List<String>, headerDigits: Int): Reply {
         val frames = LinkedHashMap<String, MutableList<IntArray>>()
@@ -31,25 +45,17 @@ object ReplyParser {
                 noData = true
                 continue
             }
-            val hex = line.replace(" ", "")
-            val payload = hex.drop(headerDigits)
-            if (hex.length < headerDigits + 2 || payload.length % 2 != 0 || payload.length > 16 ||
-                !hex.all { it in "0123456789ABCDEF" }
-            ) {
-                problem = line
-                continue
-            }
-            val bytes = payload.chunked(2).map { it.toInt(16) }.toIntArray()
-            frames.getOrPut(hex.take(headerDigits)) { mutableListOf() }.add(bytes)
+            val frame = frame(line, headerDigits)
+            if (frame == null) problem = line else frames.getOrPut(frame.first) { mutableListOf() }.add(frame.second)
         }
-        val messages = frames.flatMap { (ecu, list) -> assemble(list).map { EcuMessage(ecu, it) } }
-            // 7F = the computer refused the request.
-            .filter { it.data.isNotEmpty() && it.data[0] != 0x7F }
+        val all = frames.flatMap { (ecu, list) -> assemble(list).map { EcuMessage(ecu, it) } }.filter { it.data.isNotEmpty() }
+        val (refusals, messages) = all.partition { it.data[0] == 0x7F }
+        val refused = refusals.filter { it.data.size >= 3 }.map { Reply.Refused(it.ecu, it.data[1], it.data[2]) }
         return when {
             messages.isNotEmpty() -> Reply.Data(messages)
             problem != null -> Reply.Garbled(problem)
+            refused.isNotEmpty() -> refused.firstOrNull { !it.wait } ?: refused.first()
             noData || frames.isEmpty() -> Reply.NoData
-            frames.values.flatten().all { it.size > 1 && it[1] == 0x7F } -> Reply.NoData
             else -> Reply.Garbled("incomplete reply")
         }
     }

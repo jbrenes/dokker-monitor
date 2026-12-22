@@ -49,7 +49,7 @@ class ProtocolTest {
     @Test fun `recognises adapter messages`() {
         fun parse(vararg s: String) = ReplyParser.parse(s.toList(), 3)
         assertEquals(Reply.NoData, parse("NO DATA"))
-        assertEquals(Reply.NoData, parse("7E8 03 7F 01 12"))
+        assertEquals(Reply.Refused("7E8", 0x01, 0x12), parse("7E8 03 7F 01 12"))
         assertTrue(parse("SEARCHING...", "UNABLE TO CONNECT") is Reply.BusError)
         assertTrue(parse("CAN ERROR") is Reply.BusError)
         assertTrue(parse("?") is Reply.Garbled)
@@ -89,15 +89,81 @@ class ProtocolTest {
         assertNull(Dtc("P1234", "7E8").description)
     }
 
-    @Test fun `guard blocks everything that is not a read`() {
-        for (ok in listOf("0100", "03", "07", "0902", "ATZ", "ATRV")) ReadOnlyGuard.check(ok)
-        val blocked = listOf(
-            "04", "0400", "08", "1101", "1003", "14FFFFFF", "2701", "2E200101", "2F2001", "310101", "3E00",
-            "222432", "ATSH7E0", "ATMA", "ATPP00SV01", "0100\r04", "01 00\r04", "", "0", "0100\n",
-        )
-        for (command in blocked) {
-            assertThrows("$command must be blocked", IllegalArgumentException::class.java) { ReadOnlyGuard.check(command) }
+    private fun guardAt(address: String) = ReadOnlyGuard().apply {
+        answered("ATZ", listOf("ELM327 v1.4b"))
+        if (address != "7DF") { check("ATSH$address"); sending("ATSH$address"); answered("ATSH$address", listOf("OK")) }
+    }
+
+    private fun assertBlocked(guard: ReadOnlyGuard, vararg commands: String) = commands.forEach {
+        assertThrows("$it must be blocked at ${guard.address}", IllegalArgumentException::class.java) { guard.check(it) }
+    }
+
+    /** Services that change something, open a session or reset an ECU, plus attempts to sneak a second command in. */
+    private val neverAllowed = arrayOf(
+        "04", "0400", "08", "1101", "1003", "10C0", "14FFFFFF", "2701", "2E200101", "2F2001", "310101", "3B00", "3E00",
+        "ATMA", "ATPP00SV01", "ATSH7E1", "ATSH744", "ATCRA7E9", "ATFCSH7DF", "ATFCSD300001", "ATFCSM2", "ATSH", "ATSP7",
+        "0100\r04", "01 00\r04", "", "0", "0100\n", "222001\r04", "2220011", "22200",
+    )
+
+    @Test fun `guard blocks everything that is not a read, whichever ECU is selected`() {
+        for (address in listOf("7DF", "7E0", "743", "745")) assertBlocked(guardAt(address), *neverAllowed)
+        for (ok in listOf("0100", "0200", "03", "07", "0902", "ATZ", "ATRV")) guardAt("7DF").check(ok)
+    }
+
+    @Test fun `guard lets each ECU get only its own requests`() {
+        assertBlocked(guardAt("7DF"), "222432", "222201", "2171", "226300")
+        for (address in listOf("7E0", "743")) {
+            guardAt(address).check("222001")
+            assertBlocked(guardAt(address), "0100", "010D", "03", "2171", "2174", "22", "2220", "22200122")
         }
+        val tyres = listOf("2171", "2174", "226300", "226301", "226302", "226303", "226310", "226311", "226312", "226313")
+        tyres.forEach { guardAt("745").check(it) }
+        assertBlocked(guardAt("745"), "0100", "03", "2170", "2172", "2173", "2175", "226304", "226314", "222001", "2263", "22630000")
+    }
+
+    @Test fun `guard sends nothing to the car while the address is unknown`() {
+        val fresh = ReadOnlyGuard()
+        assertBlocked(fresh, "0100", "222001", "2171")
+        val guard = guardAt("7DF")
+        guard.sending("ATSH745")
+        guard.answered("ATSH745", listOf("?"))
+        assertNull(guard.address)
+        assertBlocked(guard, "0100", "222001", "2171")
+        // An interrupted reset did not happen, so it proves nothing about the address.
+        guard.sending("ATZ"); guard.answered("ATZ", listOf("STOPPED"))
+        assertBlocked(guard, "0100")
+        guard.sending("ATZ"); guard.answered("ATZ", listOf("ELM327 v1.4b"))
+        guard.check("0100")
+    }
+
+    @Test fun `explains commands and replies in plain words`() {
+        assertEquals("7E8: 1726 rpm", Explainer.reply("010C", listOf("7E804410C1AF8AAAAAA"), 3))
+        assertEquals("Ask for engine speed", Explainer.command("010C"))
+        assertEquals("Socket voltage: 12.6V", Explainer.reply("ATRV", listOf("12.6V"), 3))
+        assertEquals("7E8: stored faults: P0401", Explainer.reply("03", listOf("7E804430104010000"), 3))
+        assertEquals("765: Service not supported", Explainer.reply("2171", listOf("765037F2111"), 3))
+        assertEquals("763: Fuel level (Renault): 47 % (unconfirmed)", Explainer.reply("222201", listOf("7630562220109 2E".replace(" ", "")), 3))
+        val vin = Explainer.lines("0902", listOf("7E8101449020131443447", "7E82147503030523535", "7E82242313233343536").map { if (it.length > 19) it.take(19) else it }, 3)
+        assertEquals("7E8: first piece of a long reply", vin[0])
+        assertEquals("7E8: next piece", vin[1])
+        assertTrue(vin[2], vin[2].startsWith("7E8: VIN 1"))
+    }
+
+    @Test fun `every preset passes the guard and has an explanation`() {
+        for (preset in Presets.all) {
+            guardAt("7DF").check(preset.request)
+            assertTrue(preset.request, Explainer.command(preset.request).length > 10)
+        }
+    }
+
+    @Test fun `known Renault values use the published formulas`() {
+        fun value(id: String, vararg bytes: Int) = RenaultValues.find(id)!!.decode(bytes)!!
+        assertEquals(90.0, value("2001", 0x0E, 0x2E), 0.01) // (3630 - 2730) / 10
+        assertEquals(12.0, value("2542", 0x80, 0x0C), 0.01)
+        assertEquals(2.0, value("2488", 0x1C, 0x20), 0.01)
+        assertEquals(19.0, value("200C", 1, 2, 59), 0.01)
+        assertEquals((2.56 * 9 + 0.01 * 100) / 50 * 100, value("2201", 9, 100), 0.01)
+        assertEquals("raw 80", RenaultValues.find("222F")!!.text(intArrayOf(0x80)))
     }
 
     @Test fun `log keeps the start and the end`() {

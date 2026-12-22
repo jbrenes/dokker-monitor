@@ -1,0 +1,13 @@
+# Renault values asked with service 22. All of them are unconfirmed on the Dokker.
+# Source: https://github.com/gdincu/DaciaLodgy-K9K-OBD2-PIDs (2015 Dacia Lodgy).
+# value = raw * mul / div + offset. raw is `bytes` bytes, starting `first` bytes after the identifier.
+# mul 0 = show the raw bytes only. Fuel level: (2.56*A + 0.01*B) / 50 * 100 is the same as raw / 50.
+# ecu,id,name,first,bytes,mul,div,offset,unit,decimals
+7E0,2432,Temperature before particulate filter,0,2,1,10,-273,°C,1
+7E0,2542,Filter pressure difference,0,2,1,1,-32768,mbar,0
+7E0,2488,Time since last regeneration,0,2,1,3600,0,h,1
+7E0,2001,Coolant temperature (Renault),0,2,1,10,-273,°C,1
+7E0,2008,Fuel temperature,0,2,1,10,-273,°C,1
+7E0,222F,Clutch pedal,0,1,0,1,0,,0
+743,200C,Outside temperature (Renault),2,1,1,1,-40,°C,0
+743,2201,Fuel level (Renault),0,2,1,50,0,%,0

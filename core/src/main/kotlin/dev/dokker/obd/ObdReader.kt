@@ -14,9 +14,7 @@ class ObdReader(private val elm: Elm327) {
                 val d = message.data
                 if (d.size < 6 || d[0] != 0x41 || d[1] != block) continue
                 val pids = found.getOrPut(message.ecu) { sortedSetOf() }
-                for (bit in 0 until 32) {
-                    if (d[2 + bit / 8] and (0x80 shr (bit % 8)) != 0) pids += block + bit + 1
-                }
+                pids += Pids.maskBits(block, d.copyOfRange(2, 6))
                 if (block + 0x20 in pids) more = true
             }
             if (!more) break
@@ -57,12 +55,7 @@ class ObdReader(private val elm: Elm327) {
         val reply = elm.query(service) as? Reply.Data ?: return null
         val messages = reply.messages.filter { it.data[0] == answer }
         if (messages.isEmpty()) return null
-        return messages.flatMap { message ->
-            // On CAN: answer byte, number of codes, then two bytes for each code.
-            message.data.drop(2).chunked(2)
-                .filter { it.size == 2 && (it[0] != 0 || it[1] != 0) }
-                .map { Dtc(Dtc.decode(it[0], it[1]), message.ecu) }
-        }.distinct()
+        return messages.flatMap { m -> Dtc.decodeAll(m.data).map { Dtc(it, m.ecu) } }.distinct()
     }
 
     private companion object {

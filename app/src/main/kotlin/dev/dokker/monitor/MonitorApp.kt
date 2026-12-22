@@ -1,14 +1,17 @@
 package dev.dokker.monitor
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -20,11 +23,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.dokker.obd.CarState
 import dev.dokker.obd.Phase
+import dev.dokker.obd.SimScenario
 
 data class PairedDevice(val name: String, val address: String)
 
@@ -36,7 +42,7 @@ sealed interface BluetoothStatus {
 }
 
 class MonitorActions(
-    val connectSimulator: () -> Unit = {},
+    val connectSimulator: (SimScenario) -> Unit = {},
     val connect: (address: String) -> Unit = {},
     val disconnect: () -> Unit = {},
     val readFaults: () -> Unit = {},
@@ -44,6 +50,10 @@ class MonitorActions(
     val turnOnBluetooth: () -> Unit = {},
     val openBluetoothSettings: () -> Unit = {},
     val shareLog: () -> Unit = {},
+    val log: LogSource = LogSource(),
+    val clearLog: () -> Unit = {},
+    val runPreset: (request: String) -> Unit = {},
+    val setPaused: (Boolean) -> Unit = {},
 )
 
 enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
@@ -53,14 +63,19 @@ enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
     CONNECTION("Connection", R.drawable.ic_connect),
 }
 
+/** Screens opened from the Connection tab. */
+enum class Tool(val label: String) { DEBUG("Debug") }
+
 @Composable
 fun MonitorApp(
     ui: MonitorUiState,
     bluetooth: BluetoothStatus,
     actions: MonitorActions,
     startTab: Tab = Tab.CONNECTION,
+    startTool: Tool? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
+    var tool by rememberSaveable { mutableStateOf(startTool) }
     var wasConnecting by rememberSaveable { mutableStateOf(false) }
     val car = ui.car
     LaunchedEffect(car.phase) {
@@ -68,14 +83,25 @@ fun MonitorApp(
         if (car.phase == Phase.CONNECTED && wasConnecting) tab = Tab.LIVE
         wasConnecting = car.phase == Phase.CONNECTING
     }
+    val openTool = tool.takeIf { tab == Tab.CONNECTION }
+    // Pausing is only for reading the log, so it never outlives the debug screen.
+    LaunchedEffect(openTool, car.paused) { if (openTool != Tool.DEBUG && car.paused) actions.setPaused(false) }
+    BackHandler(enabled = openTool != null) { tool = null }
     Scaffold(
-        topBar = { Notices(ui) },
+        topBar = {
+            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+                StatusBar(ui, wide = LocalConfiguration.current.screenWidthDp >= 600, Modifier.padding(horizontal = 16.dp))
+            }
+        },
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                 for (item in Tab.entries) {
                     NavigationBarItem(
                         selected = tab == item,
-                        onClick = { tab = item },
+                        onClick = {
+                            if (tab == item) tool = null
+                            tab = item
+                        },
                         icon = { Icon(painterResource(item.icon), contentDescription = null) },
                         label = { Text(item.label) },
                     )
@@ -84,46 +110,31 @@ fun MonitorApp(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            val goConnect = { tab = Tab.CONNECTION }
+            val goConnect = {
+                tool = null
+                tab = Tab.CONNECTION
+            }
             when (tab) {
-                Tab.LIVE -> if (car.hasData) LiveScreen(car) else NotConnected("Live values appear here.", car, goConnect)
+                Tab.LIVE -> if (car.hasData) LiveScreen(car, ui.now) else NotConnected("Live values appear here.", car, goConnect)
                 Tab.FAULTS -> if (car.hasData) FaultsScreen(car, actions.readFaults) else NotConnected("Fault codes appear here.", car, goConnect)
                 Tab.DATA -> if (car.hasData) DataScreen(car) else NotConnected("Everything your car can report appears here.", car, goConnect)
-                Tab.CONNECTION -> ConnectionScreen(ui, bluetooth, actions)
+                Tab.CONNECTION -> when (openTool) {
+                    null -> ConnectionScreen(ui, bluetooth, actions) { tool = it }
+                    Tool.DEBUG -> ToolScreen(openTool, onBack = { tool = null }) { DebugScreen(ui, actions) }
+                }
             }
         }
     }
 }
 
-/** True once the car has been scanned. The last values stay visible after the link drops. */
-private val CarState.hasData get() = supported.isNotEmpty()
-
-/** Messages that matter on every tab. */
 @Composable
-private fun Notices(ui: MonitorUiState) {
-    val car = ui.car
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-        if (ui.simulated && car.phase != Phase.IDLE) {
-            Notice("Simulated car. These values are invented.")
-        }
-        when {
-            car.phase == Phase.RECONNECTING -> Notice("${car.message}. Values are not updating.", urgent = true)
-            car.phase == Phase.FAILED && car.supported.isNotEmpty() -> Notice("Disconnected. Values are not updating.", urgent = true)
-            car.phase == Phase.CONNECTED && !car.carAnswering -> Notice("The car stopped answering. Is the ignition on?", urgent = true)
-        }
+private fun ToolScreen(tool: Tool, onBack: () -> Unit, content: @Composable () -> Unit) = Column(Modifier.fillMaxSize()) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back to Connection") }
+        Text(tool.label, style = MaterialTheme.typography.headlineSmall)
     }
+    content()
 }
 
-@Composable
-private fun Notice(text: String, urgent: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
-    Text(
-        text,
-        color = if (urgent) colors.onError else colors.onTertiaryContainer,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(if (urgent) colors.error else colors.tertiaryContainer)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    )
-}
+/** True once the car has been scanned. The last values stay visible after the link drops. */
+val CarState.hasData get() = supported.isNotEmpty()

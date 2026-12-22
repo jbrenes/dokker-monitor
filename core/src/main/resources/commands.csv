@@ -1,0 +1,26 @@
+# Plain explanations of the commands this app sends.
+ATZ,Adapter: reset
+ATE0,Adapter: do not repeat my commands
+ATL0,Adapter: no line feeds
+ATS0,Adapter: no spaces
+ATH1,Adapter: show which ECU replied
+ATSP6,Adapter: use CAN 11-bit at 500 kbit/s
+ATSP0,Adapter: search for the protocol
+ATDPN,Adapter: which protocol is in use?
+ATRV,Adapter: what is the socket voltage?
+ATI,Adapter: who are you?
+ATCRA,Adapter: accept replies from every ECU
+ATSH7DF,Adapter: ask every ECU
+ATFCSD300000,Adapter: allow long replies without pauses
+ATFCSM0,Adapter: handle long replies automatically
+ATFCSM1,Adapter: handle long replies with my settings
+03,Ask for stored faults
+07,Ask for pending faults
+0902,Ask for the VIN
+0101,Ask for the engine light and fault count
+2171,Ask whether wheel sensors are fitted
+2174,Ask for tyre states and pressures
+226300,Ask for front left tyre pressure
+226301,Ask for front right tyre pressure
+226302,Ask for rear left tyre pressure
+226303,Ask for rear right tyre pressure

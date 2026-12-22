@@ -17,11 +17,11 @@ First version, built and tested with the simulated car only:
 - [x] Scan of the standard values the car supports, shown live
 - [x] Stored and pending fault codes, and engine light status
 - [x] Shareable raw log of the conversation with the car
+- [x] Separate indicators for "adapter connected" and "receiving data from the car", with details on tap
+- [x] Debug screen with the live message exchange, filters and preset requests
 
 Planned:
 
-- [ ] Separate indicators for "adapter connected" and "receiving data from the car"
-- [ ] Debug screen with the live message exchange and preset requests
 - [ ] Scan screen for Renault-specific values: known list, or full scan with stop and resume
 - [ ] Tyre pressure panel, shown only if a check finds that the car reports pressures
 - [ ] Trip history
@@ -42,13 +42,15 @@ You need a Java Development Kit (17 or later, tested with 21) and the Android SD
 
 The app needs Android 8.0 (API 26) or later. The APK is written to `app/build/outputs/apk/release/`.
 
+If Android Studio is not installed, set `ANDROID_HOME` to the SDK folder and `JAVA_HOME` to the JDK first.
+
 Unit tests save pictures of the screens in `app/build/screens` when run with `-Proborazzi.test.record=true`.
 
 `app/personal.keystore` signs personal installs, so that new builds update old ones. Its password is public. Create a private key before publishing the app.
 
 ### Try it without a car
 
-Open the **Connection** tab and press **Start simulated car**. The simulated values and fault codes are invented and say nothing about a real car.
+Open the **Connection** tab and choose a situation, such as a normal drive or a car that stops answering, and press **Start simulated car**. The simulated values and fault codes are invented and say nothing about a real car.
 
 ### Use it with the car
 
@@ -70,12 +72,15 @@ The main pieces of `core`, from the adapter upwards:
 | File | Job |
 | --- | --- |
 | `ObdTransport` | A text link to an adapter. `BluetoothTransport` (in `app`) and `SimulatedElm327` implement it |
-| `Elm327` | Sends one command at a time and waits for the `>` prompt |
-| `ReadOnlyGuard` | Blocks every command that is not on its list |
+| `Elm327` | Sends one command at a time and waits for the `>` prompt. `withEcu` talks to one ECU and always restores the adapter |
+| `ReadOnlyGuard` | Blocks every command that is not allowed for the selected ECU |
 | `ReplyParser` | Joins long replies and separates replies from different ECUs |
 | `ObdReader` | Asks the standard questions: supported values, live values, VIN and faults |
-| `CarSession` | Connects, scans, polls and reconnects |
-| `pids.csv`, `dtcs.csv` | Definitions of the values and fault codes |
+| `CarSession` | Connects, scans, polls and reconnects. Everything that uses the adapter waits in its one queue |
+| `CarState` | Everything the screens show, including the two connection indicators |
+| `Explainer`, `SessionLog` | Plain explanations of the raw messages, and the capped log behind the debug screen |
+| `pids.csv`, `dtcs.csv`, `renault.csv` | Definitions of the values and fault codes |
+| `presets.csv`, `commands.csv`, `refusals.csv` | Debug buttons, and the explanations of commands and refusals |
 
 ### Add a standard value
 
@@ -163,7 +168,7 @@ Commands starting with `AT` configure the adapter and stay there. Everything els
 | `ATRV` | Report the voltage at the socket | Yes |
 | `ATSH743` | Ask only the ECU at 743 | For Renault values |
 | `ATCRA763` | Accept only replies from 763 | For Renault values |
-| `ATFCSH743`, `ATFCSD300000`, `ATFCSM1` | Let an ECU outside standard OBD2 send long replies | For Renault values |
+| `ATFCSH743`, `ATFCSD300000`, `ATFCSM1` | Let an ECU outside standard OBD2 send long replies. The address and data must be set before `ATFCSM1`, or it fails | For Renault values |
 
 After a Renault request, send `ATCRA` and `ATSH7DF`, and `ATFCSM0` if flow control was changed. Otherwise the next standard request fails.
 
@@ -387,7 +392,7 @@ Until this is done, label the panel "unconfirmed". The sensors measure periodica
 
 ## Safety rules
 
-- **Keep the app read-only.** Every command must pass `ReadOnlyGuard`. The first version allows services 01, 02, 03, 07 and 09, and the only planned additions are 22 and the two service 21 requests in [Tyre pressure](#tyre-pressure).
+- **Keep the app read-only.** Every command must pass `ReadOnlyGuard`. What it allows depends on the selected ECU: services 01, 02, 03, 07 and 09 to everyone (7DF), service 22 to 7E0 and 743, and only ten tyre requests to 745. While the address is unknown, for example after a failed `ATSH`, it blocks everything.
 - **Never send these services:** 04 (clear codes), 10 (change session), 11 (reset an ECU), 27 (security access), 2E (write), 2F (control a part) or 31 (run a routine).
 - **Park before testing new requests or running a full scan,** and watch the 12 V battery during long scans.
 - **Do not operate the app while driving.**

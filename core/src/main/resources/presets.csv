@@ -1,0 +1,13 @@
+# Buttons on the debug screen. Every request still has to pass ReadOnlyGuard.
+# request,label
+ATI,Adapter name
+ATRV,Socket voltage
+ATDPN,Protocol
+0100,Supported values
+0101,Engine light
+0105,Coolant
+010C,Engine speed
+010D,Speed
+0902,VIN
+03,Stored faults
+07,Pending faults

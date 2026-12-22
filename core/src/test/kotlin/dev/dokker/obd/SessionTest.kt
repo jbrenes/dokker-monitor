@@ -34,7 +34,7 @@ class SessionTest {
     }
 
     private fun TestScope.session(log: MutableList<String> = mutableListOf(), link: () -> ObdTransport) =
-        CarSession(link, { log += it }, { currentTime })
+        CarSession(link, { log += it.raw }, { currentTime })
 
     @Test fun `simulated Dokker connects, scans and updates`() = runTest {
         val log = mutableListOf<String>()
@@ -96,7 +96,7 @@ class SessionTest {
         advanceTimeBy(5_000)
         assertFalse(session.state.value.live)
         assertEquals(Phase.CONNECTED, session.state.value.phase)
-        assertTrue(session.state.value.readings.getValue(Pids.RPM).stale)
+        assertTrue(session.state.value.readings.getValue(Pids.RPM).isOld(currentTime))
         car.ignitionOn = true
         advanceTimeBy(5_000)
         assertTrue(session.state.value.live)
@@ -166,9 +166,10 @@ class SessionTest {
                 "0120" -> "7E806412000000000"
                 "03" -> "7E8100A430402990401\r7E8212463C100AAAAAA\r7E904430103000000"
                 "07" -> "7E8024700"
-                else -> "NO DATA"
+                else -> setup(c) ?: "NO DATA"
             }
         })
+        elm.reset()
         val reader = ObdReader(elm)
         assertEquals(mapOf("7E8" to setOf(0x20), "7E9" to setOf(0x05)), reader.supportedPids())
         assertEquals(

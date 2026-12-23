@@ -117,7 +117,7 @@ The value is `raw * mul / div + offset`, where `raw` is the first `bytes` bytes 
 
 ### Change a limit
 
-The usual ranges are starting guesses, not Renault figures. They are in `core/src/main/resources/limits.csv`, with an explanation of each column:
+The usual ranges are starting guesses, not Renault figures. Change the minimum, maximum and danger limits in **Car data**. The app saves them for that car, and **Use defaults** goes back. The defaults, the chart scales and the timing are in `core/src/main/resources/limits.csv`, with an explanation of each column:
 
 | Value | Usual | Needs attention | Danger |
 | --- | --- | --- | --- |
@@ -481,7 +481,7 @@ The sensors measure periodically while driving, so a reading may be old when the
 | "Could not reach the adapter" | Check that it is plugged in, near the phone and not in use by another app |
 | "The adapter works, but the car is not answering" | Turn the ignition on and connect again |
 | A cheap ELM327 adapter behaves oddly | [Clones may claim any version and have missing features](https://docs.kernel.org/7.1/_sources/networking/device_drivers/can/can327.rst.txt). Try another adapter before changing the code |
-| A value is missing | The car probably does not report it. The **Car data** tab lists what is and is not supported |
+| A value is missing | The car probably does not report it. **Car data** lists what the car does and does not report |
 
 ## Sources
 

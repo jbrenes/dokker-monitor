@@ -16,9 +16,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.dokker.obd.CarState
+import dev.dokker.obd.LimitValues
 import dev.dokker.obd.Phase
 import dev.dokker.obd.Pids
 import dev.dokker.obd.SimScenario
@@ -118,9 +120,30 @@ class ScreensTest {
         compose.onNodeWithText("Read again").assertIsNotEnabled()
     }
 
-    @Test fun data() {
-        show(ui(), Tab.DATA)
+    @Test @Config(qualifiers = "w390dp-h1500dp-xhdpi") fun data() {
+        var saved: Pair<String, LimitValues?>? = null
+        show(ui(), Tab.DATA, actions = MonitorActions(setLimits = { id, values -> saved = id to values }))
         shot("data")
+        compose.onNodeWithText("Vehicle number (VIN)").assertIsDisplayed()
+        compose.onNodeWithText("Engine speed").assertDoesNotExist() // Live values are only on Live.
+        compose.onNodeWithText("Use defaults").assertDoesNotExist()
+        compose.onNodeWithText("Save coolant").assertIsNotEnabled()
+        compose.onNodeWithText("110").performTextReplacement("95")
+        compose.onNodeWithText("The danger limit must be above the maximum").assertIsDisplayed()
+        compose.onNodeWithText("Save coolant").assertIsNotEnabled()
+        compose.onNodeWithText("95").performTextReplacement("112,5")
+        compose.onNodeWithText("Save coolant").performClick()
+        assertEquals("coolant" to LimitValues(80.0, 100.0, 112.5), saved)
+    }
+
+    @Test @Config(qualifiers = "w390dp-h1500dp-xhdpi") fun dataWithChangedLimits() {
+        var saved: Pair<String, LimitValues?>? = null
+        val changed = drive(10) { session, _ -> session.setLimits("battery", LimitValues(13.0, 15.0, null)) }
+        show(changed.ui, Tab.DATA, actions = MonitorActions(setLimits = { id, values -> saved = id to values }))
+        compose.onNodeWithText("Show list").performClick()
+        shot("data-changed-limits")
+        compose.onNodeWithText("Use defaults").performClick()
+        assertEquals("battery" to null, saved)
     }
 
     @Test fun connectionStart() {

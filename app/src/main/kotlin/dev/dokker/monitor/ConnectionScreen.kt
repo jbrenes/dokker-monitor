@@ -54,11 +54,8 @@ fun ConnectionScreen(ui: MonitorUiState, bluetooth: BluetoothStatus, actions: Mo
 
 @Composable
 private fun Connected(car: CarState, actions: MonitorActions) {
-    Text("This car", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 16.dp))
-    Detail("Adapter", car.adapter)
-    Detail("Car connection", car.protocol)
-    Detail("Vehicle number (VIN)", car.vin ?: "Not reported")
-    Detail("Computers answering", car.supported.keys.joinToString().ifEmpty { "None" })
+    Text("Your adapter", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 16.dp))
+    Detail("Connected to", car.adapter)
     Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(onClick = actions.disconnect) { Text("Disconnect") }
         ShareLogButton(actions.shareLog)
@@ -66,7 +63,7 @@ private fun Connected(car: CarState, actions: MonitorActions) {
 }
 
 @Composable
-private fun Detail(label: String, value: String) {
+fun Detail(label: String, value: String) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

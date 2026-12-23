@@ -54,6 +54,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.dokker.obd.CarState
 import dev.dokker.obd.EcuAddress
+import dev.dokker.obd.LimitValues
 import dev.dokker.obd.Phase
 import dev.dokker.obd.SimScenario
 
@@ -82,6 +83,7 @@ class MonitorActions(
     val checkTyres: () -> Unit = {},
     val setTyreLabels: (front: Double?, rear: Double?) -> Unit = { _, _ -> },
     val setTyresConfirmed: (Boolean) -> Unit = {},
+    val setLimits: (id: String, values: LimitValues?) -> Unit = { _, _ -> },
     val readKnownList: () -> Unit = {},
     val startScan: (ecu: EcuAddress, first: Int, last: Int) -> Unit = { _, _, _ -> },
     val resumeScan: (EcuAddress) -> Unit = {},

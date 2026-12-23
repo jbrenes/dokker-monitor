@@ -8,14 +8,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -151,14 +149,15 @@ class TyreScreensTest {
         spoken("Tyres").assertDoesNotExist()
     }
 
-    @Test @Config(qualifiers = "w390dp-h1500dp-xhdpi") fun carData() {
+    @Test @Config(qualifiers = "w390dp-h1900dp-xhdpi") fun carData() {
         var saved: Pair<Double?, Double?>? = null
         var confirmed: Boolean? = null
         var checks = 0
         val actions = MonitorActions(checkTyres = { checks++ }, setTyreLabels = { f, r -> saved = f to r }, setTyresConfirmed = { confirmed = it })
         show(drive(20).ui, Tab.DATA, actions = actions)
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Check again"))
+        compose.onNodeWithText("Check again").performScrollTo()
         compose.onNodeWithText("Supported").assertExists()
+        compose.onNodeWithText("2.3 bar", substring = true).assertDoesNotExist() // Only on Live.
         compose.onNodeWithText("Save").assertIsNotEnabled()
         compose.onNodeWithText("Front").performTextInput("2,3")
         compose.onNodeWithText("Rear").performTextInput("25")

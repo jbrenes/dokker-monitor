@@ -79,7 +79,7 @@ private fun CarState.health(rows: List<Limit>, now: Long): Health {
 @Composable
 fun HealthScreen(ui: MonitorUiState) {
     val car = ui.car
-    val rows = Limits.all.filter { car.supports(it) }.groupBy { it.group }
+    val rows = car.limits.filter { car.supports(it) }.groupBy { it.group }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -98,7 +98,7 @@ fun HealthScreen(ui: MonitorUiState) {
         }
         for (group in Group.entries) rows[group.id]?.let { GroupCard(group, it, car, ui.now) }
         Text(
-            "The usual ranges are starting guesses, not Renault figures.",
+            "The usual ranges are starting guesses, not Renault figures. You can change them in Car data.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
         )
     }

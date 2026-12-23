@@ -103,6 +103,19 @@ class CarSession(
         wake.trySend(Unit)
     }
 
+    /** Changes the limits of one row for this car. Null goes back to limits.csv. */
+    fun setLimits(id: String, values: LimitValues?) {
+        val limit = Limits.get(id)
+        require(limit.hasRange && (values == null || limit.problem(values) == null && (values.danger == null) == (limit.danger == null))) { "Limits not usable: $id $values" }
+        saved["limit.$id"] = values?.let { listOfNotNull(it.low, it.high, it.danger).joinToString(" ") }
+        mutableState.update { car ->
+            val limits = car.limits.map { if (it.id == id) savedLimit(limit) else it }
+            val value = car.reading(limit)?.value
+            // Judge the value again from scratch, so that an old warning does not hang on.
+            car.copy(limits = limits, judgements = car.judgements - id).let { if (value != null && car.live) it.judged(id, value) else it }
+        }
+    }
+
     private fun whenConnected(action: () -> Unit) {
         if (state.value.phase != Phase.CONNECTED) return
         action()
@@ -173,6 +186,7 @@ class CarSession(
             mutableState.update {
                 it.copy(
                     outsideAir = savedOutsideAir(),
+                    limits = Limits.all.map(::savedLimit),
                     phase = Phase.CONNECTED, message = "", protocol = elm.protocol,
                     vin = vin, supported = supported, faults = faults, readingFaults = false,
                 )
@@ -308,8 +322,14 @@ class CarSession(
     private fun savedOutsideAir(): OutsideAir =
         saved[OUTSIDE_AIR]?.toDoubleOrNull()?.let { OutsideAir(it, OutsideAir.Source.ENGINE_OFF) } ?: OutsideAir.ASSUMED
 
+    private fun savedLimit(limit: Limit): Limit {
+        val numbers = saved["limit." + limit.id]?.split(' ')?.map { it.toDoubleOrNull() } ?: return limit
+        val values = LimitValues(numbers.getOrNull(0) ?: return limit, numbers.getOrNull(1) ?: return limit, numbers.getOrNull(2))
+        return if (!limit.hasRange || limit.problem(values) != null) limit else limit.copy(low = values.low, high = values.high, danger = values.danger)
+    }
+
     private fun CarState.judged(id: String, value: Double): CarState =
-        copy(judgements = judgements + (id to Judge.next(Limits.get(id), judgements[id], value, now(), engineRunning(now()))))
+        copy(judgements = judgements + (id to Judge.next(limit(id), judgements[id], value, now(), engineRunning(now()))))
 
     /** Waits, but wakes early when there is something to do. */
     private suspend fun pauseUntil(time: Long) {

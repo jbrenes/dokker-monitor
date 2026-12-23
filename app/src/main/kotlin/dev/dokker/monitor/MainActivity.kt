@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
                         checkTyres = { engine.session?.checkTyres() },
                         setTyreLabels = { front, rear -> engine.session?.setTyreLabels(front, rear) },
                         setTyresConfirmed = { engine.session?.setTyresConfirmed(it) },
+                        setLimits = { id, values -> engine.session?.setLimits(id, values) },
                         readKnownList = { engine.session?.readKnownList() },
                         startScan = { ecu, first, last -> scanning { engine.session?.startScan(ecu, first, last) } },
                         resumeScan = { ecu -> scanning { engine.session?.resumeScan(ecu) } },

@@ -52,6 +52,7 @@ import dev.dokker.obd.WarningLight
 import dev.dokker.obd.boost
 import dev.dokker.obd.engineRunning
 import dev.dokker.obd.isOld
+import dev.dokker.obd.limit
 import dev.dokker.obd.supports
 import dev.dokker.obd.warningLight
 import kotlin.math.roundToInt
@@ -268,7 +269,7 @@ private fun Judgement?.alarm() = when (this?.level) {
 
 @Composable
 private fun CoolantCard(car: CarState, now: Long, modifier: Modifier) {
-    val limit = Limits.get(Limits.COOLANT)
+    val limit = car.limit(Limits.COOLANT)
     val reading = car.readings[Pids.COOLANT]
     val old = car.old(reading, now)
     val judged = car.judgements[limit.id]

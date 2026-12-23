@@ -52,6 +52,24 @@ object Limits {
     fun get(id: String): Limit = all.first { it.id == id }
 }
 
+/** A changed minimum, maximum and danger limit of one row. */
+data class LimitValues(val low: Double, val high: Double, val danger: Double?)
+
+val Limit.values: LimitValues? get() = if (hasRange) LimitValues(low!!, high!!, danger) else null
+
+/** Why these limits cannot be used, or null if they can. The scale of the chart is the widest range that makes sense. */
+fun Limit.problem(values: LimitValues): String? {
+    val all = listOfNotNull(values.low, values.high, values.danger)
+    return when {
+        all.any { it !in chartMin..chartMax } -> "Use values from ${format(chartMin)} to ${format(chartMax)} $unit"
+        values.low >= values.high -> "The minimum must be below the maximum"
+        values.danger != null && values.danger <= values.high -> "The danger limit must be above the maximum"
+        else -> null
+    }
+}
+
+fun CarState.limit(id: String): Limit = limits.first { it.id == id }
+
 enum class Level {
     /** No range, or the range does not apply now. */
     NOT_JUDGED,
@@ -149,7 +167,7 @@ fun CarState.supports(limit: Limit): Boolean = when (limit.source) {
 /** Silence only counts once the car has been seen, so a first connection is not a warning. */
 fun CarState.warningLight(now: Long): WarningLight? {
     fun current(limit: String, level: Level) =
-        judgements[limit]?.level == level && reading(Limits.get(limit))?.let { !isOld(it, now) } == true
+        judgements[limit]?.level == level && reading(limit(limit))?.let { !isOld(it, now) } == true
     return when {
         supported.isNotEmpty() && !live -> WarningLight.STOPPED
         current(Limits.COOLANT, Level.DANGER) -> WarningLight.COOLANT_HOT

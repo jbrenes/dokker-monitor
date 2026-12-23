@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import dev.dokker.obd.Phase
 import dev.dokker.obd.TyreStatus
 import dev.dokker.obd.Tyres
-import dev.dokker.obd.tyresOld
 import java.text.DateFormat
 import java.util.Date
 
@@ -53,11 +52,7 @@ fun TyreSection(ui: MonitorUiState, actions: MonitorActions) = Column(Modifier.f
     if (!tyres.checking) result?.let { Note(it.explanation) }
     tyres.checkedAt?.let { Note("Checked on " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))) }
     tyres.rawReply?.let { SelectionContainer { Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } }
-    if (tyres.panel && tyres.readAt != null) {
-        val old = if (ui.car.tyresOld(ui.now)) " (${age(ui.now - tyres.readAt!!)} old)" else ""
-        Text(tyres.spoken().replaceFirstChar { it.uppercase() } + old, Modifier.padding(vertical = 6.dp))
-        Note("This is what the car reports. It may repeat an older reading after parking.")
-    }
+    if (tyres.panel) Note("The pressures are on the Live tab, under Driving. The car may repeat an older reading after parking.")
     OutlinedButton(onClick = actions.checkTyres, enabled = connected && !tyres.checking) { Text("Check again") }
     if (!tyres.panel) return@Column
     LabelPressures(tyres, actions)

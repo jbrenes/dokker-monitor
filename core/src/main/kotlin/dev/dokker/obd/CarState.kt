@@ -80,6 +80,8 @@ data class CarState(
     val preset: PresetRun? = null,
     /** How each row of limits.csv stands, by its id. */
     val judgements: Map<String, Judgement> = emptyMap(),
+    /** limits.csv with the changes that the user made for this car. */
+    val limits: List<Limit> = Limits.all,
     val outsideAir: OutsideAir = OutsideAir.ASSUMED,
     val tyres: TyreStatus = TyreStatus(),
     val scan: ScanState = ScanState(),

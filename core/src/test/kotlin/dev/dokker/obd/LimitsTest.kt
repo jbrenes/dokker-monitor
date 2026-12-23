@@ -93,6 +93,42 @@ class LimitsTest {
         job.cancel()
     }
 
+    @Test fun `changed limits count at once, are saved per car and can be undone`() = runTest {
+        val path = folder.newFolder()
+        val first = session(SimScenario.COOLANT_HOT, CarStore(path))
+        var job = launch { first.run() }
+        advanceTimeBy(60_000)
+        assertEquals(WarningLight.COOLANT_HOT, first.state.value.warningLight(currentTime))
+        first.setLimits("coolant", LimitValues(75.0, 115.0, 118.0))
+        assertNull(first.state.value.warningLight(currentTime))
+        assertEquals(Level.NORMAL, first.state.value.judgements.getValue("coolant").level)
+        job.cancel()
+
+        val second = session(SimScenario.COOLANT_HOT, CarStore(path))
+        val other = session(SimScenario.NORMAL, CarStore(path))
+        job = launch { second.run() }
+        val otherJob = launch { other.run() }
+        advanceTimeBy(60_000)
+        assertEquals(118.0, second.state.value.limit("coolant").danger!!, 0.0)
+        assertEquals(110.0, other.state.value.limit("coolant").danger!!, 0.0)
+        assertNull(second.state.value.warningLight(currentTime))
+        second.setLimits("coolant", null)
+        assertEquals(Limits.get("coolant"), second.state.value.limit("coolant"))
+        assertEquals(WarningLight.COOLANT_HOT, second.state.value.warningLight(currentTime))
+        job.cancel()
+        otherJob.cancel()
+    }
+
+    @Test fun `limits that make no sense are refused`() {
+        val coolant = Limits.get("coolant")
+        assertNull(coolant.problem(LimitValues(80.0, 100.0, 110.0)))
+        for (wrong in listOf(LimitValues(100.0, 80.0, 110.0), LimitValues(80.0, 100.0, 100.0), LimitValues(80.0, 100.0, 300.0), LimitValues(0.0, 100.0, 110.0))) {
+            assertTrue("$wrong", coolant.problem(wrong) != null)
+            assertTrue(runCatching { CarSession({ SimulatedElm327() }).setLimits("coolant", wrong) }.isFailure)
+        }
+        assertTrue(runCatching { CarSession({ SimulatedElm327() }).setLimits("boost", LimitValues(0.0, 1.0, null)) }.isFailure)
+    }
+
     @Test fun `boost uses 101 kPa until the engine-off pressure is known, then remembers it`() = runTest {
         val folderPath = folder.newFolder()
         val first = session(SimScenario.PARKED, CarStore(folderPath))

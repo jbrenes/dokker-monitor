@@ -19,6 +19,8 @@ First version, built and tested with the simulated car only:
 - [x] Shareable raw log of the conversation with the car
 - [x] Separate indicators for "adapter connected" and "receiving data from the car", with details on tap
 - [x] Debug screen with the live message exchange, filters and preset requests
+- [x] Driving dashboard, upright and sideways, with one warning light at a time
+- [x] Engine health dashboard, with usual ranges and ten-minute trends
 
 Planned:
 
@@ -78,8 +80,11 @@ The main pieces of `core`, from the adapter upwards:
 | `ObdReader` | Asks the standard questions: supported values, live values, VIN and faults |
 | `CarSession` | Connects, scans, polls and reconnects. Everything that uses the adapter waits in its one queue |
 | `CarState` | Everything the screens show, including the two connection indicators |
+| `Limits` | Judges values against their usual ranges, works out turbo boost and picks the warning light |
+| `CarStore` | Facts saved per car, such as the outside air pressure |
 | `Explainer`, `SessionLog` | Plain explanations of the raw messages, and the capped log behind the debug screen |
 | `pids.csv`, `dtcs.csv`, `renault.csv` | Definitions of the values and fault codes |
+| `limits.csv` | Usual ranges, danger limits and chart scales of Engine health |
 | `presets.csv`, `commands.csv`, `refusals.csv` | Debug buttons, and the explanations of commands and refusals |
 
 ### Add a standard value
@@ -92,6 +97,19 @@ Add a line to `core/src/main/resources/pids.csv`. No new code is needed. For exa
 ```
 
 The value is `raw * mul / div + offset`, where `raw` is the first `bytes` bytes of data. The app only shows values that the car says it supports.
+
+### Change a limit
+
+The usual ranges are starting guesses, not Renault figures. They are in `core/src/main/resources/limits.csv`, with an explanation of each column:
+
+| Value | Usual | Needs attention | Danger |
+| --- | --- | --- | --- |
+| Coolant | 80 to 100 °C. Below 80 it is only warming up | Above 100 °C for 1 minute | 110 °C or more |
+| Battery at the socket, engine running | 13.2 to 14.8 V | Outside for 1 minute | None |
+
+A warning ends only when the value is back inside by a small margin, so it does not flicker. The battery is not judged while the engine is off.
+
+**Turbo boost** is the intake pressure minus the outside air pressure. The outside air comes from PID 33 if the car has it. Otherwise it is the intake pressure read with the ignition on and the engine stopped, saved for next time. Until that has been read, 101 kPa is used and the boost is marked "Approx.".
 
 ## How OBD2 works
 

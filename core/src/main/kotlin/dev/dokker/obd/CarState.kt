@@ -78,6 +78,9 @@ data class CarState(
     /** Live values are paused from the debug screen. */
     val paused: Boolean = false,
     val preset: PresetRun? = null,
+    /** How each row of limits.csv stands, by its id. */
+    val judgements: Map<String, Judgement> = emptyMap(),
+    val outsideAir: OutsideAir = OutsideAir.ASSUMED,
 ) {
     val supportedPids: Set<Int> get() = supported.values.flatten().toSortedSet()
     val live: Boolean get() = phase == Phase.CONNECTED && carAnswering

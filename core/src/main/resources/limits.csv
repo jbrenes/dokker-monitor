@@ -1,0 +1,19 @@
+# The rows of Engine health, their usual ranges and their chart scales.
+#
+# THE LIMITS ARE STARTING GUESSES. THEY ARE NOT RENAULT FIGURES. Change them here when you know better.
+#
+# source: a PID from pids.csv, "socket" for the voltage at the OBD2 socket, or "boost" for turbo boost.
+# low, high: the usual range. Empty means there is no fixed range, and `note` says why.
+# danger: this value or more is dangerous. Empty means there is no danger limit.
+# hold: seconds outside the range before it needs attention.
+# margin: how far back inside a value must come before a warning ends, so it does not flicker.
+# below: "warning", or "warming" when a low value only means that the engine is still cold.
+# engine: "running" means the value is only judged while the engine runs.
+# chart_min, chart_max: the fixed scale of the chart.
+# id,group,name,source,unit,decimals,low,high,danger,hold,margin,below,engine,chart_min,chart_max,note
+coolant,Cooling,Coolant,05,°C,0,80,100,110,60,1,warming,any,40,120,
+boost,Air,Turbo boost,boost,bar,1,,,,0,0,warning,any,-0.2,1.6,Varies with driving
+airflow,Air,Air flow,10,g/s,0,,,,0,0,warning,any,0,120,Varies with driving
+intake,Air,Intake air,0F,°C,0,,,,0,0,warning,any,-20,80,Varies with weather
+rail,Fuel,Rail pressure,23,bar,0,,,,0,0,warning,any,0,1800,Varies with driving
+battery,Electrical,Battery at socket,socket,V,1,13.2,14.8,,60,0.1,warning,running,11,16,

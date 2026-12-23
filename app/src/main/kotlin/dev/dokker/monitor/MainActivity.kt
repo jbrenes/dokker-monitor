@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val view = LocalView.current
-            val keepOn = ui.car.phase == Phase.CONNECTED
+            val keepOn = ui.car.phase == Phase.CONNECTED || ui.car.phase == Phase.RECONNECTING
             DisposableEffect(keepOn) {
                 view.keepScreenOn = keepOn
                 onDispose { view.keepScreenOn = false }

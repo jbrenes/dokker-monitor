@@ -1,12 +1,14 @@
 package dev.dokker.monitor
 
+import android.app.Application
 import android.bluetooth.BluetoothDevice
 import android.os.Build
 import android.os.SystemClock
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.dokker.obd.CarSession
 import dev.dokker.obd.CarState
+import dev.dokker.obd.CarStore
 import dev.dokker.obd.ObdTransport
 import dev.dokker.obd.SessionLog
 import dev.dokker.obd.SimScenario
@@ -19,16 +21,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 /** [now] is on the same clock as the times in [car]. It moves on its own, so ages keep counting in silence. */
 data class MonitorUiState(val car: CarState = CarState(), val simulated: Boolean = false, val now: Long = 0)
 
-class MonitorViewModel : ViewModel() {
+class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     // Keeps counting while the phone sleeps, unlike System.nanoTime.
     private val clock = SystemClock::elapsedRealtime
     private val mutableUi = MutableStateFlow(MonitorUiState(now = clock()))
     val ui: StateFlow<MonitorUiState> = mutableUi.asStateFlow()
 
+    private val store = CarStore(File(app.filesDir, "cars"))
     private val log = SessionLog()
     val logSource = LogSource({ log.lastId }, log::entries)
     private var session: CarSession? = null
@@ -53,7 +57,7 @@ class MonitorViewModel : ViewModel() {
             previous?.cancelAndJoin()
             log.clear()
             log.add("Dokker Monitor, Android ${Build.VERSION.RELEASE}" + if (simulated) ", SIMULATED CAR" else "")
-            val current = CarSession(transport, log::add, clock)
+            val current = CarSession(transport, log::add, clock, store)
             session = current
             launch { current.state.collect { mutableUi.value = MonitorUiState(it, simulated, clock()) } }
             current.run()

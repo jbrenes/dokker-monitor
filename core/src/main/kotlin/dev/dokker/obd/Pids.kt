@@ -1,7 +1,5 @@
 package dev.dokker.obd
 
-import java.util.Locale
-
 enum class Rate(val intervalMs: Long) { FAST(250), NORMAL(2_000), SLOW(15_000) }
 
 data class PidDefinition(
@@ -24,10 +22,7 @@ data class PidDefinition(
         return raw * mul / div + offset
     }
 
-    fun format(value: Double): String {
-        val text = String.format(Locale.ROOT, "%.${decimals}f", value)
-        return if (text.trimStart('-').all { it == '0' || it == '.' }) text.trimStart('-') else text
-    }
+    fun format(value: Double): String = formatNumber(value, decimals)
 }
 
 object Pids {
@@ -36,6 +31,7 @@ object Pids {
     const val INTAKE_PRESSURE = 0x0B
     const val RPM = 0x0C
     const val SPEED = 0x0D
+    const val OUTSIDE_PRESSURE = 0x33
 
     val definitions: Map<Int, PidDefinition> by lazy {
         resourceRows("/pids.csv", 11).map { c ->

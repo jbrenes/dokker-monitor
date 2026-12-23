@@ -42,7 +42,11 @@ android {
 
     buildFeatures { compose = true }
 
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Two test classes at a time. More would need too much memory on a small computer.
+        unitTests.all { it.maxParallelForks = 2 }
+    }
 }
 
 kotlin {

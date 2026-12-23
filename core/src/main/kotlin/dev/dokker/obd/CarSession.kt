@@ -23,6 +23,7 @@ class CarSession(
     private val newTransport: () -> ObdTransport,
     private val log: (LogEntry) -> Unit = {},
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val store: CarStore = CarStore(),
 ) {
     private val mutableState = MutableStateFlow(CarState())
     val state: StateFlow<CarState> = mutableState.asStateFlow()
@@ -30,6 +31,10 @@ class CarSession(
     private sealed interface Task {
         data class Preset(val request: String) : Task
     }
+
+    /** Saved facts about the connected car. */
+    private var saved = store.car(null)
+    private var engineOffSince: Long? = null
 
     private val tasks = Channel<Task>(Channel.UNLIMITED)
 
@@ -113,8 +118,11 @@ class CarSession(
             val vin = reader.vin() ?: reader.vin()
             step("Reading fault codes")
             val faults = reader.faults()
+            saved = store.car(vin)
+            engineOffSince = null
             mutableState.update {
                 it.copy(
+                    outsideAir = savedOutsideAir(),
                     phase = Phase.CONNECTED, message = "", protocol = elm.protocol,
                     vin = vin, supported = supported, faults = faults, readingFaults = false,
                 )
@@ -167,7 +175,7 @@ class CarSession(
             }
             if (now() >= voltageDueAt) {
                 elm.voltage()?.let { volts ->
-                    mutableState.update { it.copy(battery = it.battery.with(volts, Rate.SLOW)) }
+                    mutableState.update { it.copy(battery = it.battery.with(volts, Rate.SLOW)).judged(Limits.BATTERY, volts) }
                 }
                 voltageDueAt = now() + Rate.SLOW.intervalMs
             }
@@ -183,13 +191,39 @@ class CarSession(
                 val definition = next.key
                 val value = reader.read(definition)
                 dueAt[definition] = now() + definition.rate.intervalMs
-                if (value != null) mutableState.update {
-                    it.copy(readings = it.readings + (definition.pid to it.readings[definition.pid].with(value, definition.rate)))
-                }
+                if (value != null) received(definition, value)
             }
             if (!state.value.carAnswering) pauseUntil(now() + QUIET_RETRY_MS)
         }
     }
+
+    private fun received(definition: PidDefinition, value: Double) {
+        mutableState.update { car ->
+            val updated = car.copy(readings = car.readings + (definition.pid to car.readings[definition.pid].with(value, definition.rate)))
+            Limits.all.firstOrNull { it.pid == definition.pid }?.let { updated.judged(it.id, value) } ?: updated
+        }
+        when (definition.pid) {
+            Pids.RPM -> engineOffSince = if (value > 0) null else engineOffSince ?: now()
+            Pids.OUTSIDE_PRESSURE -> if (value in OutsideAir.PLAUSIBLE) {
+                mutableState.update { it.copy(outsideAir = OutsideAir(value, OutsideAir.Source.SENSOR)) }
+            }
+            Pids.INTAKE_PRESSURE -> learnOutsideAir(value)
+        }
+    }
+
+    /** With the engine stopped, the intake holds plain outside air. */
+    private fun learnOutsideAir(intake: Double) {
+        val stopped = engineOffSince?.let { now() - it >= SETTLE_MS } == true
+        if (!stopped || intake !in OutsideAir.PLAUSIBLE || state.value.outsideAir.source == OutsideAir.Source.SENSOR) return
+        if (saved[OUTSIDE_AIR] != intake.toString()) saved[OUTSIDE_AIR] = intake.toString()
+        mutableState.update { it.copy(outsideAir = OutsideAir(intake, OutsideAir.Source.ENGINE_OFF)) }
+    }
+
+    private fun savedOutsideAir(): OutsideAir =
+        saved[OUTSIDE_AIR]?.toDoubleOrNull()?.let { OutsideAir(it, OutsideAir.Source.ENGINE_OFF) } ?: OutsideAir.ASSUMED
+
+    private fun CarState.judged(id: String, value: Double): CarState =
+        copy(judgements = judgements + (id to Judge.next(Limits.get(id), judgements[id], value, now(), engineRunning(now()))))
 
     /** Waits, but wakes early when there is something to do. */
     private suspend fun pauseUntil(time: Long) {
@@ -226,5 +260,7 @@ class CarSession(
         const val KEEP_ALIVE_MS = 2_500L
         const val WATCH_MS = 250L
         const val IDLE_MS = 100L
+        const val SETTLE_MS = 2_000L
+        const val OUTSIDE_AIR = "outsideAir"
     }
 }

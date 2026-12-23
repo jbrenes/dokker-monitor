@@ -41,15 +41,15 @@ class ScreensTest {
 
     private fun show(
         ui: MonitorUiState, tab: Tab, dark: Boolean = true, bluetooth: BluetoothStatus = twoAdapters,
-        actions: MonitorActions = MonitorActions(), tool: Tool? = null,
-    ) = compose.setContent { MonitorTheme(dark) { MonitorApp(ui, bluetooth, actions, tab, tool) } }
+        actions: MonitorActions = MonitorActions(), tool: Tool? = null, view: LiveView = LiveView.DRIVING,
+    ) = compose.setContent { MonitorTheme(dark) { MonitorApp(ui, bluetooth, actions, tab, tool, view) } }
 
     private fun shot(name: String) = compose.onRoot().captureRoboImage("build/screens/$name.png")
 
     private fun ui(car: CarState = driven.car, later: Long = 0) = MonitorUiState(car, simulated = true, now = driven.now + later)
 
     @Test fun live() {
-        show(ui(), Tab.LIVE)
+        show(ui(), Tab.LIVE, view = LiveView.ALL)
         compose.onNodeWithText("Simulated car").assertIsDisplayed()
         compose.onNodeWithText("Connected").assertIsDisplayed()
         compose.onNodeWithText("Receiving data").assertIsDisplayed()
@@ -60,18 +60,18 @@ class ScreensTest {
     }
 
     @Test fun liveLight() {
-        show(ui(), Tab.LIVE, dark = false)
+        show(ui(), Tab.LIVE, view = LiveView.ALL, dark = false)
         shot("live-light")
     }
 
     @Test @Config(qualifiers = "w891dp-h411dp-land-xxhdpi") fun liveLandscape() {
-        show(ui(), Tab.LIVE)
+        show(ui(), Tab.LIVE, view = LiveView.ALL)
         compose.onNodeWithText("Adapter connected").assertIsDisplayed()
         shot("live-landscape")
     }
 
     @Test fun ignitionOff() {
-        show(ui(driven.car.copy(carAnswering = false), later = 12_000), Tab.LIVE)
+        show(ui(driven.car.copy(carAnswering = false), later = 12_000), Tab.LIVE, view = LiveView.ALL)
         compose.onNodeWithText("Connected").assertIsDisplayed()
         compose.onNodeWithText("Stopped answering · 12 s").assertIsDisplayed()
         shot("live-ignition-off")
@@ -79,7 +79,7 @@ class ScreensTest {
 
     @Test fun connectionLost() {
         val lost = driven.car.copy(phase = Phase.RECONNECTING, message = "Connection lost. Reconnecting", adapterReady = false, carHeard = false)
-        show(ui(lost, later = 8_000), Tab.LIVE)
+        show(ui(lost, later = 8_000), Tab.LIVE, view = LiveView.ALL)
         compose.onNodeWithText("Reconnecting").assertIsDisplayed()
         compose.onNodeWithText("No data").assertIsDisplayed()
         shot("live-reconnecting")
@@ -87,7 +87,7 @@ class ScreensTest {
 
     @Test fun connectionGivenUp() {
         val lost = driven.car.copy(phase = Phase.FAILED, message = "The connection to the adapter was lost.", adapterReady = false, carHeard = false)
-        show(ui(lost, later = 40_000), Tab.LIVE)
+        show(ui(lost, later = 40_000), Tab.LIVE, view = LiveView.ALL)
         compose.onNodeWithText("Failed").assertIsDisplayed()
         shot("live-failed")
     }

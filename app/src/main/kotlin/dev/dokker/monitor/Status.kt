@@ -119,7 +119,7 @@ private fun Indicator(@DrawableRes icon: Int, label: String, color: Color, color
     Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
     Text(
         label, Modifier.padding(start = 6.dp), color = if (colored) color else MaterialTheme.colorScheme.onSurface,
-        style = MaterialTheme.typography.labelLarge.tabular(), maxLines = 1,
+        style = MaterialTheme.typography.labelLarge.tabular(),
     )
 }
 

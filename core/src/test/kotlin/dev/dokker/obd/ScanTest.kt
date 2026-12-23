@@ -16,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScanTest {
@@ -297,6 +298,16 @@ class ScanTest {
         again.session.setConfirmed(RenaultValues.FUEL_LEVEL, false)
         assertNull(again.session.state.value.fuel)
         again.job.cancel()
+    }
+
+    @Test fun `the whole range can be scanned`() = runTest(timeout = 2.minutes) {
+        val run = start(CarStore(folder.newFolder()))
+        run.session.startScan(EcuAddress.ENGINE)
+        repeat(20_000) { if (run.scan.activity != ScanActivity.IDLE) advanceTimeBy(1_000) }
+        assertTrue(run.scan.message, run.progress().finished)
+        assertEquals(65_536, run.progress().tested)
+        assertEquals(setOf(0x2001, 0x2003, 0x2008, 0x2030, 0x2100, 0x222F, 0x2432, 0x2488, 0x2542), run.scan.results.filter { it.kind == ScanKind.FOUND }.map { it.id }.toSet())
+        run.job.cancel()
     }
 
     // The saved file.

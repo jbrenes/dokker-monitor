@@ -30,6 +30,8 @@ Planned:
 - [ ] Trip history
 - [ ] Bluetooth Low Energy adapters, such as the OBDLink CX
 
+Still to be checked with a real adapter and car: the Bluetooth link, the timing of a real adapter, which values the Dokker reports, every Renault value, the tyre requests, and a long scan with the screen off on a real phone.
+
 Tick an item, and update the status, when it is built and tested.
 
 ## Get started
@@ -50,6 +52,13 @@ If Android Studio is not installed, set `ANDROID_HOME` to the SDK folder and `JA
 Unit tests save pictures of the screens in `app/build/screens` when run with `-Proborazzi.test.record=true`.
 
 `app/personal.keystore` signs personal installs, so that new builds update old ones. Its password is public. Create a private key before publishing the app.
+
+### Install
+
+1. Copy `app/build/outputs/apk/release/app-release.apk` to the phone.
+2. Open it on the phone and allow installing from that source if Android asks.
+
+Or connect the phone by USB with USB debugging on, and run `adb install -r app/build/outputs/apk/release/app-release.apk`. A newer build installs over an older one and keeps the saved data. Uninstalling the app deletes scans and settings, so export a scan first.
 
 ### Try it without a car
 

@@ -15,6 +15,7 @@
     <application
         android:name=".DokkerApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/no_backup"
         android:icon="@mipmap/ic_launcher"
         android:label="Dokker Monitor"
         android:supportsRtl="true"

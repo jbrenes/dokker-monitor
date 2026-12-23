@@ -3,6 +3,7 @@ package dev.dokker.monitor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import dev.dokker.obd.CarState
@@ -40,12 +42,13 @@ fun TextStyle.tabular() = copy(fontFeatureSettings = "tnum")
 fun ConnectionScreen(ui: MonitorUiState, bluetooth: BluetoothStatus, actions: MonitorActions, openTool: (Tool) -> Unit) {
     val car = ui.car
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Tools(openTool)
         when (car.phase) {
             Phase.CONNECTED -> Connected(car, actions)
             Phase.CONNECTING, Phase.RECONNECTING -> Connecting(car, actions)
             Phase.IDLE, Phase.FAILED -> Choose(car, bluetooth, actions)
         }
-        Tools(openTool)
+        Version()
     }
 }
 
@@ -129,15 +132,18 @@ private fun Simulator(actions: MonitorActions) {
     Button(onClick = { actions.connectSimulator(scenario) }) { Text("Start simulated car") }
 }
 
-/** Screens for testing the connection and the car. */
+/** Screens for testing the connection and the car. At the top, so that nobody has to scroll to find them. */
 @Composable
-private fun Tools(open: (Tool) -> Unit) {
-    HorizontalDivider(Modifier.padding(top = 24.dp, bottom = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    Text("Tools", style = MaterialTheme.typography.titleLarge)
-    Hint("Debug shows the messages between the app and the car, and sends test requests.")
-    OutlinedButton(onClick = { open(Tool.DEBUG) }) { Text("Open debug screen") }
-    Hint("Renault values looks for data outside standard OBD2, such as fuel level and the particulate filter.")
-    OutlinedButton(onClick = { open(Tool.SCAN) }) { Text("Open Renault values") }
+private fun Tools(open: (Tool) -> Unit) = FlowRow(Modifier.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    for (tool in Tool.entries) OutlinedButton(onClick = { open(tool) }) { Text(tool.label) }
+}
+
+/** Tells builds apart when something looks different from what is expected. */
+@Composable
+private fun Version() {
+    val context = LocalContext.current
+    val name = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+    Text("Dokker Monitor $name", Modifier.padding(top = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

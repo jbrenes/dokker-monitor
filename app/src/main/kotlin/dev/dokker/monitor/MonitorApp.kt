@@ -103,7 +103,7 @@ enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
 enum class LiveView(val label: String) { DRIVING("Driving"), HEALTH("Engine health"), ALL("All values") }
 
 /** Screens opened from the Connection tab. */
-enum class Tool(val label: String) { DEBUG("Debug"), SCAN("Renault values") }
+enum class Tool(val label: String) { DEBUG("Debug"), SCAN("Renault scan") }
 
 @Composable
 fun MonitorApp(

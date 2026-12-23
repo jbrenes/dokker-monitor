@@ -45,6 +45,13 @@ class ScanScreensTest {
 
     private fun parked(during: suspend (CarSession) -> Unit = {}) = drive(10, SimScenario.PARKED) { session, _ -> during(session) }.ui
 
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun bothToolsAreVisibleWithoutScrolling() {
+        compose.setContent { MonitorTheme(true) { MonitorApp(MonitorUiState(), BluetoothStatus.Off, MonitorActions()) } }
+        compose.onNodeWithText("Debug").assertIsDisplayed()
+        compose.onNodeWithText("Renault scan").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Read known list").assertExists()
+    }
+
     @Test @Config(qualifiers = TALL) fun beforeTheFirstScan() {
         var started: Triple<EcuAddress, Int, Int>? = null
         show(parked(), MonitorActions(startScan = { ecu, first, last -> started = Triple(ecu, first, last) }))

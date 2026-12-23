@@ -273,7 +273,7 @@ In the shared log, `>` marks what the app sent and `<` marks what came back:
 
 ### Scan for Renault values
 
-Open **Connection**, then **Open Renault values**. Park first.
+Open **Connection**, then **Renault scan**, at the top. Park first.
 
 | | Known list | Full scan |
 | --- | --- | --- |

@@ -179,7 +179,7 @@ class ScreensTest {
         var ui by mutableStateOf(ui())
         val actions = MonitorActions(setPaused = { ui = ui.copy(car = ui.car.copy(paused = it)) })
         compose.setContent { MonitorTheme { MonitorApp(ui, twoAdapters, actions) } }
-        compose.onNodeWithText("Open debug screen").performScrollTo().performClick()
+        compose.onNodeWithText("Debug").assertIsDisplayed().performClick()
         compose.onNodeWithText("010D", substring = true).assertIsEnabled()
         compose.onNodeWithText("Pause live values").performClick()
         compose.waitForIdle()

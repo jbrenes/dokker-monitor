@@ -68,11 +68,27 @@ For a full scan, choose **Parked, ignition on, engine off**. In the other situat
 
 ### Use it with the car
 
-1. Get an adapter. The [OBDLink LX](https://support.obdlink.com/support/solutions/articles/43000713351) is suggested for Android: it uses classic Bluetooth, which this app supports.
+1. Get an adapter from [Recommended adapters](#recommended-adapters).
 2. Plug it into the OBD2 socket. On the Dokker, it is [left of the steering wheel, behind the plastic cover of the left storage compartment](https://www.klavkarr.com/location-plug-connector-obd/Dacia-dokker).
 3. Turn the ignition on.
 4. Pair the adapter in Android's Bluetooth settings.
 5. Open the app, allow Bluetooth and press **Connect** next to the adapter.
+
+### Recommended adapters
+
+The app needs an adapter with **classic Bluetooth** (Bluetooth 2 or 3, serial port profile) that accepts **ELM327 commands**, including the flow control ones (`ATFCSH`, `ATFCSD`, `ATFCSM`) for the tyre and Renault requests. None of these has been tried with this app yet. The choice is based on the makers' pages, read in December 2026.
+
+| Adapter | Bluetooth | Why | Check first |
+| --- | --- | --- | --- |
+| [OBDLink LX](https://www.obdlink.com/products/obdlink-lx/) (**first choice**) | 3.0 | Works with Android. Sleeps by itself, and pairing needs a press of its button | Nothing special |
+| [OBDLink MX+](https://www.obdlink.com/products/obdlink-mxp/) | 3.0 | Same basics as the LX, plus iPhone support and extra Ford and GM networks | Costs more, and this app does not use the extras |
+| [Vgate vLinker MC+](https://vgatemall.com/products-detail/i-5/) | 3.0 and 4.0, depending on the version | The maker claims the full ELM327 command set. Sleeps by itself | Buy a version with Bluetooth 3.0. The Wi-Fi and 4.0-only versions do not work with this app |
+
+These do not work with the app, or are a gamble:
+
+- **Bluetooth Low Energy only**, such as the [OBDLink CX](https://support.obdlink.com/support/solutions/articles/43000713351): not supported yet.
+- **Wi-Fi and USB adapters:** not supported.
+- **Very cheap or "mini" ELM327 clones:** they may lack commands or invent replies. [Car Scanner's adapter guide](https://www.carscanner.info/?p=40) lists brands to avoid.
 
 ## How the code is organised
 

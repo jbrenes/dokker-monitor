@@ -9,12 +9,19 @@ import java.util.Properties
  */
 class CarStore(private val folder: File? = null) {
     private val open = mutableMapOf<String, CarFile>()
+    private val journals = mutableMapOf<String, ScanJournal>()
 
     /** A car that does not report a VIN gets a file of its own, shared by all such cars. */
     @Synchronized
     fun car(vin: String?): CarFile {
         val name = fileName(vin)
         return open.getOrPut(name) { CarFile(folder?.let { File(it, "$name.properties") }) }
+    }
+
+    @Synchronized
+    fun journal(vin: String?, ecu: EcuAddress): ScanJournal {
+        val name = fileName(vin) + "-" + ecu.request
+        return journals.getOrPut(name) { ScanJournal(ecu, folder?.let { File(it, "$name.scan") }) }
     }
 
     companion object {

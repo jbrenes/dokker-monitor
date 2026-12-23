@@ -82,6 +82,9 @@ data class CarState(
     val judgements: Map<String, Judgement> = emptyMap(),
     val outsideAir: OutsideAir = OutsideAir.ASSUMED,
     val tyres: TyreStatus = TyreStatus(),
+    val scan: ScanState = ScanState(),
+    /** Only read after the user confirmed on this car that the value is right. */
+    val fuel: Reading? = null,
 ) {
     val supportedPids: Set<Int> get() = supported.values.flatten().toSortedSet()
     val live: Boolean get() = phase == Phase.CONNECTED && carAnswering

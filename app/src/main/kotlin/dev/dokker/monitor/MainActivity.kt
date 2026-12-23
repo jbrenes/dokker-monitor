@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -27,6 +28,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dokker.obd.Phase
+import dev.dokker.obd.ScanCsv
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,6 +36,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val model: MonitorViewModel = viewModel()
+            val engine = model.engine
             val ui by model.ui.collectAsStateWithLifecycle()
 
             var bluetooth by remember { mutableStateOf<BluetoothStatus>(readBluetooth(this)) }
@@ -52,6 +55,19 @@ class MainActivity : ComponentActivity() {
                 bluetooth = readBluetooth(this)
             }
 
+            val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { target ->
+                if (target != null) saveCsv(target, ScanCsv.text(ui.car.scan.results, ui.car.scan.confirmed))
+            }
+            val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+            // Without the permission the scan still runs. Only its notification stays hidden.
+            val scanning = { start: () -> Unit ->
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                start()
+                if (engine.session?.state?.value?.scan?.scanning == true) ScanService.start(this)
+            }
+
             val view = LocalView.current
             val keepOn = ui.car.phase == Phase.CONNECTED || ui.car.phase == Phase.RECONNECTING
             DisposableEffect(keepOn) {
@@ -64,27 +80,40 @@ class MainActivity : ComponentActivity() {
                     ui = ui,
                     bluetooth = bluetooth,
                     actions = MonitorActions(
-                        connectSimulator = model::connectSimulator,
-                        connect = { address -> findDevice(this, address)?.let(model::connect) },
-                        disconnect = model::disconnect,
-                        readFaults = model::readFaults,
+                        connectSimulator = engine::connectSimulator,
+                        connect = { address -> findDevice(this, address)?.let(engine::connect) },
+                        disconnect = engine::disconnect,
+                        readFaults = { engine.session?.requestFaultScan() },
                         allowBluetooth = {
                             if (Build.VERSION.SDK_INT >= 31) permission.launch(Manifest.permission.BLUETOOTH_CONNECT)
                         },
                         turnOnBluetooth = { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) },
                         openBluetoothSettings = { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
-                        shareLog = { shareLog(model.logText()) },
+                        shareLog = { shareLog(engine.log.text()) },
                         log = model.logSource,
-                        clearLog = model::clearLog,
-                        runPreset = model::runPreset,
-                        setPaused = model::setPaused,
-                        checkTyres = model::checkTyres,
-                        setTyreLabels = model::setTyreLabels,
-                        setTyresConfirmed = model::setTyresConfirmed,
+                        clearLog = engine.log::clear,
+                        runPreset = { engine.session?.runPreset(it) },
+                        setPaused = { engine.session?.setPaused(it) },
+                        checkTyres = { engine.session?.checkTyres() },
+                        setTyreLabels = { front, rear -> engine.session?.setTyreLabels(front, rear) },
+                        setTyresConfirmed = { engine.session?.setTyresConfirmed(it) },
+                        readKnownList = { engine.session?.readKnownList() },
+                        startScan = { ecu, first, last -> scanning { engine.session?.startScan(ecu, first, last) } },
+                        resumeScan = { ecu -> scanning { engine.session?.resumeScan(ecu) } },
+                        stopScan = { engine.session?.stopScan() },
+                        startReread = { ecu, id -> engine.session?.startReread(ecu, id) },
+                        stopReread = { engine.session?.stopReread() },
+                        setConfirmed = { key, confirmed -> engine.session?.setConfirmed(key, confirmed) },
+                        exportCsv = { export.launch("dokker-renault-values.csv") },
                     ),
                 )
             }
         }
+    }
+
+    private fun saveCsv(target: Uri, text: String) {
+        val saved = runCatching { contentResolver.openOutputStream(target, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess
+        Toast.makeText(this, if (saved) "Results saved" else "Could not save the file. Try another place.", Toast.LENGTH_LONG).show()
     }
 
     private fun shareLog(text: String) {

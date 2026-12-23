@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.dokker.obd.CarState
+import dev.dokker.obd.EcuAddress
 import dev.dokker.obd.Phase
 import dev.dokker.obd.SimScenario
 
@@ -81,6 +82,14 @@ class MonitorActions(
     val checkTyres: () -> Unit = {},
     val setTyreLabels: (front: Double?, rear: Double?) -> Unit = { _, _ -> },
     val setTyresConfirmed: (Boolean) -> Unit = {},
+    val readKnownList: () -> Unit = {},
+    val startScan: (ecu: EcuAddress, first: Int, last: Int) -> Unit = { _, _, _ -> },
+    val resumeScan: (EcuAddress) -> Unit = {},
+    val stopScan: () -> Unit = {},
+    val startReread: (ecu: EcuAddress, id: Int) -> Unit = { _, _ -> },
+    val stopReread: () -> Unit = {},
+    val setConfirmed: (key: String, confirmed: Boolean) -> Unit = { _, _ -> },
+    val exportCsv: () -> Unit = {},
 )
 
 enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
@@ -94,7 +103,7 @@ enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
 enum class LiveView(val label: String) { DRIVING("Driving"), HEALTH("Engine health"), ALL("All values") }
 
 /** Screens opened from the Connection tab. */
-enum class Tool(val label: String) { DEBUG("Debug") }
+enum class Tool(val label: String) { DEBUG("Debug"), SCAN("Renault values") }
 
 @Composable
 fun MonitorApp(
@@ -121,6 +130,7 @@ fun MonitorApp(
     val openTool = tool.takeIf { tab == Tab.CONNECTION }
     // Pausing is only for reading the log, so it never outlives the debug screen.
     LaunchedEffect(openTool, car.paused) { if (openTool != Tool.DEBUG && car.paused) actions.setPaused(false) }
+    LaunchedEffect(openTool, car.scan.reread != null) { if (openTool != Tool.SCAN && car.scan.reread != null) actions.stopReread() }
     BackHandler(enabled = openTool != null) { tool = null }
     val driving = tab == Tab.LIVE && view == LiveView.DRIVING && car.hasData
     val alone = driving && sideways && fullScreen
@@ -182,6 +192,7 @@ fun MonitorApp(
                 Tab.CONNECTION -> when (openTool) {
                     null -> ConnectionScreen(ui, bluetooth, actions) { tool = it }
                     Tool.DEBUG -> ToolScreen(openTool, onBack = { tool = null }) { DebugScreen(ui, actions) }
+                    Tool.SCAN -> ToolScreen(openTool, onBack = { tool = null }) { ScanScreen(ui, actions) }
                 }
             }
         }

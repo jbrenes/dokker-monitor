@@ -179,7 +179,7 @@ class SimulatedElm327(
             else -> null
         } else when (id) {
             0x200C -> listOf(0, 0, 19 + 40)
-            0x2201 -> word(31.0)
+            0x2201 -> word(3100.0) // Hundredths of a litre.
             0x2202 -> word(1843.0)
             else -> null
         }

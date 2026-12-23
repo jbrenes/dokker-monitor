@@ -42,6 +42,9 @@ class CarSession(
         state = { state.value }, update = { change -> mutableState.update { it.copy(tyres = change(it.tyres)) } }, now = now, wall = wall,
     )
 
+    private val scanner = Scanner({ state.value.scan }, { change -> mutableState.update { it.copy(scan = change(it.scan)) } }, now)
+    private var fuelDueAt = 0L
+
     private val tasks = Channel<Task>(Channel.UNLIMITED)
 
     /** Only ends a wait early. The work itself is in [tasks] or in the state. */
@@ -79,6 +82,33 @@ class CarSession(
 
     fun setTyresConfirmed(confirmed: Boolean) = tyres.setConfirmed(confirmed)
 
+    fun readKnownList() = whenConnected { scanner.readKnownList() }
+
+    /** Tries every identifier from [first] to [last]. Forgets an earlier scan of this ECU. */
+    fun startScan(ecu: EcuAddress, first: Int = 0, last: Int = 0xFFFF) = whenConnected { scanner.startOver(ecu, first, last) }
+
+    fun resumeScan(ecu: EcuAddress) = whenConnected { scanner.resume(ecu) }
+
+    fun stopScan() = scanner.stop()
+
+    fun startReread(ecu: EcuAddress, id: Int) = whenConnected { scanner.startReread(ecu, id) }
+
+    fun stopReread() = scanner.stopReread()
+
+    /** The user compared a Renault value with the dashboard of this car. */
+    fun setConfirmed(key: String, confirmed: Boolean) {
+        scanner.setConfirmed(key, confirmed)
+        fuelDueAt = 0
+        if (key == RenaultValues.FUEL_LEVEL && !confirmed) mutableState.update { it.copy(fuel = null) }
+        wake.trySend(Unit)
+    }
+
+    private fun whenConnected(action: () -> Unit) {
+        if (state.value.phase != Phase.CONNECTED) return
+        action()
+        wake.trySend(Unit)
+    }
+
     private fun add(task: Task) {
         tasks.trySend(task)
         wake.trySend(Unit)
@@ -112,6 +142,7 @@ class CarSession(
     private fun linkLost(message: String) {
         while (tasks.tryReceive().isSuccess) Unit
         tyres.linkLost()
+        scanner.linkLost()
         mutableState.update { car ->
             car.copy(
                 adapterReady = false, carHeard = false, readingFaults = false, lastError = message,
@@ -147,6 +178,8 @@ class CarSession(
                 )
             }
             tyres.connected(saved, carKnown = vin != null)
+            scanner.connected(saved) { store.journal(vin, it) }
+            fuelDueAt = 0
             onConnected()
             poll(elm, reader)
         } finally {
@@ -186,25 +219,32 @@ class CarSession(
                 val faults = reader.faults()
                 mutableState.update { it.copy(faults = faults, readingFaults = false) }
             }
-            tyres.skipWhileParked()
-            if (tyres.dueAt() <= now()) tyres.work(elm)
+            if (!scanner.scanning) {
+                tyres.skipWhileParked()
+                if (tyres.dueAt() <= now()) tyres.work(elm)
+                if (scanner.rereadDueAt <= now()) scanner.reread(elm)
+                if (wantsFuel() && now() >= fuelDueAt) readFuel(elm)
+            }
+            if (scanner.wantsKnownList) scanner.knownList(elm)
+            if (scanner.scanning) scanner.batch(
+                elm, speed = { readNow(reader, Pids.SPEED) }, voltage = { readVoltage(elm) },
+                interrupted = { state.value.readingFaults || state.value.preset?.running == true },
+            )
             // Something has to be asked now and then, or silence would look like a car that stopped answering.
             val keepAliveAt = (state.value.lastEcuReplyAt ?: 0) + KEEP_ALIVE_MS
-            if (state.value.paused) {
+            if (state.value.paused && !scanner.scanning) {
                 if (now() >= keepAliveAt) elm.query("0100")
                 pauseUntil(maxOf(keepAliveAt, now() + if (state.value.carAnswering) IDLE_MS else QUIET_RETRY_MS))
                 continue
             }
             if (now() >= voltageDueAt) {
-                elm.voltage()?.let { volts ->
-                    mutableState.update { it.copy(battery = it.battery.with(volts, Rate.SLOW)).judged(Limits.BATTERY, volts) }
-                }
+                readVoltage(elm)
                 voltageDueAt = now() + Rate.SLOW.intervalMs
             }
             val next = dueAt.minByOrNull { it.value }
             val nextAt = minOf(next?.value ?: Long.MAX_VALUE, voltageDueAt, minOf(keepAliveAt, tyres.dueAt()))
             if (nextAt > now()) {
-                pauseUntil(nextAt)
+                if (!scanner.scanning) pauseUntil(minOf(nextAt, scanner.rereadDueAt, if (wantsFuel()) fuelDueAt else Long.MAX_VALUE))
                 continue
             }
             if (next == null || next.value > now()) {
@@ -217,6 +257,30 @@ class CarSession(
             }
             if (!state.value.carAnswering) pauseUntil(now() + QUIET_RETRY_MS)
         }
+    }
+
+    private suspend fun readVoltage(elm: Elm327): Double? = elm.voltage()?.also { volts ->
+        mutableState.update { it.copy(battery = it.battery.with(volts, Rate.SLOW)).judged(Limits.BATTERY, volts) }
+    }
+
+    private suspend fun readNow(reader: ObdReader, pid: Int): Double? {
+        val definition = Pids.definitions[pid]?.takeIf { pid in state.value.supportedPids } ?: return null
+        return reader.read(definition)?.also { received(definition, it) }
+    }
+
+    private fun wantsFuel() = RenaultValues.FUEL_LEVEL in state.value.scan.confirmed && state.value.carAnswering && !state.value.paused
+
+    private suspend fun readFuel(elm: Elm327) {
+        val value = RenaultValues.all.first { it.key == RenaultValues.FUEL_LEVEL }
+        fuelDueAt = now() + FUEL_EVERY_MS
+        val reply = try {
+            elm.withEcu(value.ecu) { elm.query("22" + value.id) }
+        } catch (e: EcuSetupException) {
+            return
+        }
+        val data = (reply as? Reply.Data)?.messages?.firstOrNull { it.ecu == value.ecu.reply }?.data ?: return
+        val percent = data.takeIf { it.size > 3 && it[0] == 0x62 }?.let { value.decode(it.copyOfRange(3, it.size)) }?.takeIf { it in 0.0..110.0 } ?: return
+        mutableState.update { it.copy(fuel = it.fuel?.next(percent, now()) ?: Reading.first(percent, now(), FUEL_EVERY_MS)) }
     }
 
     private fun received(definition: PidDefinition, value: Double) {
@@ -282,6 +346,7 @@ class CarSession(
         const val KEEP_ALIVE_MS = 2_500L
         const val WATCH_MS = 250L
         const val IDLE_MS = 100L
+        const val FUEL_EVERY_MS = 60_000L
         const val SETTLE_MS = 2_000L
         const val OUTSIDE_AIR = "outsideAir"
     }

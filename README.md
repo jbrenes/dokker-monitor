@@ -10,7 +10,7 @@ The app only reads. It cannot clear fault codes, change settings or move any par
 
 **Status:** the app builds, and its tests pass with the simulated car. Nothing has been tried with a real adapter or car.
 
-First version, built and tested with the simulated car only:
+Built and tested with the simulated car only:
 
 - [ ] Connect to a paired classic Bluetooth adapter that accepts ELM327 commands (written, needs a real adapter to test)
 - [x] Simulated car, for use without an adapter
@@ -22,10 +22,11 @@ First version, built and tested with the simulated car only:
 - [x] Driving dashboard, upright and sideways, with one warning light at a time
 - [x] Engine health dashboard, with usual ranges and ten-minute trends
 - [x] Tyre pressure panel, shown only if a check finds that the car reports pressures. The requests are unconfirmed on a real Dokker
+- [x] Scan screen for Renault-specific values: known list, or full scan with stop and resume, CSV export and repeated reading of one identifier
+- [x] Fuel level on Driving, after you confirm the value on your car
 
 Planned:
 
-- [ ] Scan screen for Renault-specific values: known list, or full scan with stop and resume
 - [ ] Trip history
 - [ ] Bluetooth Low Energy adapters, such as the OBDLink CX
 
@@ -54,6 +55,8 @@ Unit tests save pictures of the screens in `app/build/screens` when run with `-P
 
 Open the **Connection** tab and choose a situation, such as a normal drive or a car that stops answering, and press **Start simulated car**. The simulated values and fault codes are invented and say nothing about a real car.
 
+For a full scan, choose **Parked, ignition on, engine off**. In the other situations the simulated car drives, so the scan pauses.
+
 ### Use it with the car
 
 1. Get an adapter. The [OBDLink LX](https://support.obdlink.com/support/solutions/articles/43000713351) is suggested for Android: it uses classic Bluetooth, which this app supports.
@@ -69,6 +72,8 @@ Open the **Connection** tab and choose a situation, such as a normal drive or a 
 | `core` | The OBD2 code in plain Kotlin, with no Android in it |
 | `app` | The Android screens and the Bluetooth link |
 
+In `app`, `MonitorEngine` holds the connection for as long as the process lives, so closing the screen does not end a scan. `ScanService` keeps the process running meanwhile. Without a scan, closing the app disconnects.
+
 The main pieces of `core`, from the adapter upwards:
 
 | File | Job |
@@ -82,6 +87,7 @@ The main pieces of `core`, from the adapter upwards:
 | `CarState` | Everything the screens show, including the two connection indicators |
 | `Limits` | Judges values against their usual ranges, works out turbo boost and picks the warning light |
 | `Tyres` | Decodes the tyre replies, decides whether the car reports pressures, and reads them every 30 seconds |
+| `Scanner`, `ScanJournal` | The known list and the full scan of Renault values, and the saved progress |
 | `CarStore` | Facts saved per car, such as the outside air pressure and the tyre check |
 | `Explainer`, `SessionLog` | Plain explanations of the raw messages, and the capped log behind the debug screen |
 | `pids.csv`, `dtcs.csv`, `renault.csv` | Definitions of the values and fault codes |
@@ -132,7 +138,7 @@ The protocol comes from a [public listing for this model](https://www.klavkarr.c
 
 ### The full conversation
 
-The app never talks to the car directly. It sends short text commands to the adapter, which turns them into CAN messages. This is a simplified exchange. The last block, the Renault request, is not in the first version of the app.
+The app never talks to the car directly. It sends short text commands to the adapter, which turns them into CAN messages. This is a simplified exchange. The last block is a Renault request.
 
 ```mermaid
 sequenceDiagram
@@ -177,7 +183,7 @@ On the CAN side, the number before the colon is the message ID: 7DF asks every E
 
 Commands starting with `AT` configure the adapter and stay there. Everything else goes to the car. They come from the [ELM327 data sheet](https://www.scantool.net/scantool/downloads/103/elm327dsh.pdf).
 
-| Command | Effect | Used by the first version |
+| Command | Effect | Used |
 | --- | --- | --- |
 | `ATZ` | Reset | Yes |
 | `ATE0`, `ATL0`, `ATS0` | Echo, line feeds and spaces off | Yes |
@@ -202,7 +208,7 @@ After a Renault request, send `ATCRA` and `ATSH7DF`, and `ATFCSM0` if flow contr
 | 07 | Pending fault codes | Yes |
 | 09 | Vehicle information, including the VIN | Yes |
 | 21 | Older Renault data by 1-byte identifier. Not part of standard OBD2 | Yes, for tyre pressure only |
-| 22 | Renault data by 2-byte identifier. Not part of standard OBD2 | Planned |
+| 22 | Renault data by 2-byte identifier. Not part of standard OBD2 | Yes, on 7E0 and 743 only |
 
 Older Renault ECUs may use service 21 instead of 22. One reply often holds several values in one block.
 
@@ -254,7 +260,33 @@ In the shared log, `>` marks what the app sent and `<` marks what came back:
 
 **Standard values:** PID 00 returns 32 bits, one for each PID from 01 to 20 in hex. A 1 means supported. PID 20 covers the next 32, and so on. The app runs this scan at every connection.
 
-**Renault values:** service 22 has no such question, so each identifier has to be tried. A known list takes seconds. Trying all 65,536 identifiers on one ECU takes about 1 to 2 hours at 50 to 100 ms each, which is why the planned full scan can be stopped and resumed.
+**Renault values:** service 22 has no such question, so each identifier has to be tried. A known list takes seconds. Trying all 65,536 identifiers on one ECU takes about 1 to 2 hours at 50 to 100 ms each, which is why the full scan can be stopped and resumed.
+
+### Scan for Renault values
+
+Open **Connection**, then **Open Renault values**. Park first.
+
+| | Known list | Full scan |
+| --- | --- | --- |
+| Asks for | The values in `renault.csv` | Every identifier from 0000 to FFFF, or your own range |
+| On | 7E0 and 743 | One of them. Not 745 |
+| Takes | Seconds | 1 to 2 hours for the whole range |
+
+- **Stop** finishes the current request and saves. **Resume** goes on at the next identifier that was not tested, also after closing the app, restarting the phone or losing the connection.
+- An identifier only counts as tested if the ECU was certainly listening. After five silent identifiers in a row, the app asks for one that answered before. If that is silent too, the scan pauses and asks the silent ones again later.
+- Every 5 seconds the app checks the car. The scan pauses if the car moves, if its speed cannot be read, or if the socket voltage is below 12.0 V three times in a row.
+- With the screen off, the scan goes on. Its notification has a **Stop** button.
+- Tap a result to read it again and again. The bytes that change are marked, which helps to find out what they mean.
+- Tap a known value to mark it as confirmed on this car. Once fuel level is confirmed, it takes the place of the battery on Driving.
+
+| Reply | Result |
+| --- | --- |
+| `62` and the same identifier | Found. The raw bytes are saved |
+| `7F 22 31` | Not available. Only counted as tested |
+| `7F 22 33` | Locked |
+| `7F 22 22`, `7F 22 21`, or `7F 22 78` without a final answer | Try again later. Asked once more at the end |
+| `7F 22 11` or `7F 22 7F` | The ECU refuses the service now. The scan stops and explains it |
+| `NO DATA` | Asked once more, then silent |
 
 ## Wiring
 
@@ -419,10 +451,9 @@ These limits are starting guesses, in `core/src/main/resources/tyres.csv`. Enter
 1. Compare all four wheels with a tyre gauge, with the tyres cold.
 2. Let about 0.3 bar out of one tyre, drive for a few minutes and check that the right wheel changes. Repeat for another wheel to confirm the order.
 3. Pump the tyres back to the pressure on the car's label.
-
 4. Tick **I checked these readings with a gauge** in **Car data**. Until then, the panel says "Unconfirmed".
 
- The sensors measure periodically while driving, so a reading may be old when the car has been parked. The panel does not replace the car's own warning light or a gauge.
+The sensors measure periodically while driving, so a reading may be old when the car has been parked. The panel does not replace the car's own warning light or a gauge.
 
 ## Safety rules
 

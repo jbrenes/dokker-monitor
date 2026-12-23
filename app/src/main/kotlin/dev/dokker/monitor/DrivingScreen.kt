@@ -46,6 +46,7 @@ import dev.dokker.obd.Level
 import dev.dokker.obd.Limits
 import dev.dokker.obd.Pids
 import dev.dokker.obd.Reading
+import dev.dokker.obd.RenaultValues
 import dev.dokker.obd.TyreLevel
 import dev.dokker.obd.WarningLight
 import dev.dokker.obd.boost
@@ -136,7 +137,9 @@ private fun slots(ui: MonitorUiState): List<Slot> {
     return listOfNotNull(
         Slot(1.37f, true) { CoolantCard(car, ui.now, it) }.takeIf { car.supports(Limits.get(Limits.COOLANT)) },
         Slot(1f, false) { BoostCard(car, ui.now, it) }.takeIf { car.supports(Limits.get(Limits.BOOST)) },
-        Slot(0.95f, false) { BatteryCard(car, ui.now, it) },
+        // Fuel takes the place of the battery, but only after the user confirmed the value on this car.
+        if (RenaultValues.FUEL_LEVEL in car.scan.confirmed) Slot(0.95f, false) { FuelCard(car, ui.now, it) }
+        else Slot(0.95f, false) { BatteryCard(car, ui.now, it) },
         Slot(1.53f, true) { TyreCard(car, ui.now, it) }.takeIf { car.tyres.panel },
     )
 }
@@ -320,6 +323,22 @@ private fun BoostCard(car: CarState, now: Long, modifier: Modifier) {
     }
     DashboardCard("Turbo boost", "Turbo boost: $value bar, $status", Alarm.NONE, old, modifier) { colors ->
         CardNumber(value, limit.unit, colors)
+        CardStatus(status, colors)
+    }
+}
+
+@Composable
+private fun FuelCard(car: CarState, now: Long, modifier: Modifier) {
+    val reading = car.fuel
+    val old = car.old(reading, now)
+    val value = reading?.value?.roundToInt()?.toString() ?: "–"
+    val status = when {
+        reading == null -> "No reading yet"
+        old -> "${age(reading.age(now))} old"
+        else -> "Of a full tank"
+    }
+    DashboardCard("Fuel", "Fuel: $value %, $status", Alarm.NONE, old, modifier) { colors ->
+        CardNumber(value, "%", colors)
         CardStatus(status, colors)
     }
 }

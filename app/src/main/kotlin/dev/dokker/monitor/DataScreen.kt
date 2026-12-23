@@ -28,7 +28,7 @@ fun DataScreen(ui: MonitorUiState, actions: MonitorActions) {
         item {
             Text("What the car reports", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "${supported.size} standard values. Particulate filter data and other Renault-specific values are not read yet.",
+                "${supported.size} standard values. For fuel level, particulate filter data and other Renault-specific values, open Renault values on the Connection tab.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )

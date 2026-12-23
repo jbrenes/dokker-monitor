@@ -136,6 +136,8 @@ private fun Tools(open: (Tool) -> Unit) {
     Text("Tools", style = MaterialTheme.typography.titleLarge)
     Hint("Debug shows the messages between the app and the car, and sends test requests.")
     OutlinedButton(onClick = { open(Tool.DEBUG) }) { Text("Open debug screen") }
+    Hint("Renault values looks for data outside standard OBD2, such as fuel level and the particulate filter.")
+    OutlinedButton(onClick = { open(Tool.SCAN) }) { Text("Open Renault values") }
 }
 
 @Composable

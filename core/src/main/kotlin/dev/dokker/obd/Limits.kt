@@ -118,7 +118,7 @@ data class OutsideAir(val kPa: Double, val source: Source) {
 }
 
 /** The one light shown on Driving, most important first. */
-enum class WarningLight { STOPPED, COOLANT_HOT }
+enum class WarningLight { STOPPED, COOLANT_HOT, TYRE_FLAT, TYRE_PRESSURE }
 
 /** Intake pressure as boost in bar, with its trend. Null if the car does not report intake pressure. */
 val CarState.boost: Reading?
@@ -153,6 +153,9 @@ fun CarState.warningLight(now: Long): WarningLight? {
     return when {
         supported.isNotEmpty() && !live -> WarningLight.STOPPED
         current(Limits.COOLANT, Level.DANGER) -> WarningLight.COOLANT_HOT
+        !tyres.panel || tyresOld(now) -> null
+        tyres.wheelsAt(TyreLevel.FLAT).isNotEmpty() -> WarningLight.TYRE_FLAT
+        (tyres.wheelsAt(TyreLevel.LOW) + tyres.wheelsAt(TyreLevel.OVER_INFLATED)).isNotEmpty() -> WarningLight.TYRE_PRESSURE
         else -> null
     }
 }

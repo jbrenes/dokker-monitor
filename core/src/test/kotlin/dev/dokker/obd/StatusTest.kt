@@ -32,7 +32,7 @@ class StatusTest {
         assertEquals(AdapterStatus.CONNECTED to CarStatus.SEARCHING, session.status())
         advanceTimeBy(5_000)
         assertEquals(AdapterStatus.CONNECTED to CarStatus.RECEIVING, session.status())
-        assertEquals(setOf("7E8"), session.state.value.ecuReplies.keys)
+        assertTrue("7E8" in session.state.value.ecuReplies)
         cars[0].close()
         advanceTimeBy(300)
         assertEquals(AdapterStatus.RECONNECTING to CarStatus.NO_DATA, session.status())

@@ -15,13 +15,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.dokker.obd.CarState
 import dev.dokker.obd.Pids
 
 private const val STATUS_PID = 0x01
 
 @Composable
-fun DataScreen(car: CarState) {
+fun DataScreen(ui: MonitorUiState, actions: MonitorActions) {
+    val car = ui.car
     val supported = car.supportedPids.filterNot(Pids::isSupportMask)
     val missing = Pids.definitions.values.filter { it.pid !in supported }
     LazyColumn(contentPadding = PaddingValues(16.dp), modifier = Modifier.fillMaxSize()) {
@@ -47,6 +47,7 @@ fun DataScreen(car: CarState) {
                 },
             )
         }
+        item { TyreSection(ui, actions) }
         item {
             Text("Not reported by the car", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 28.dp, bottom = 8.dp))
         }

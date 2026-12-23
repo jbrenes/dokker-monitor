@@ -78,6 +78,9 @@ class MonitorActions(
     val clearLog: () -> Unit = {},
     val runPreset: (request: String) -> Unit = {},
     val setPaused: (Boolean) -> Unit = {},
+    val checkTyres: () -> Unit = {},
+    val setTyreLabels: (front: Double?, rear: Double?) -> Unit = { _, _ -> },
+    val setTyresConfirmed: (Boolean) -> Unit = {},
 )
 
 enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
@@ -175,7 +178,7 @@ fun MonitorApp(
                     }
                 } else NotConnected("Live values appear here.", car, goConnect)
                 Tab.FAULTS -> if (car.hasData) FaultsScreen(car, actions.readFaults) else NotConnected("Fault codes appear here.", car, goConnect)
-                Tab.DATA -> if (car.hasData) DataScreen(car) else NotConnected("Everything your car can report appears here.", car, goConnect)
+                Tab.DATA -> if (car.hasData) DataScreen(ui, actions) else NotConnected("Everything your car can report appears here.", car, goConnect)
                 Tab.CONNECTION -> when (openTool) {
                     null -> ConnectionScreen(ui, bluetooth, actions) { tool = it }
                     Tool.DEBUG -> ToolScreen(openTool, onBack = { tool = null }) { DebugScreen(ui, actions) }

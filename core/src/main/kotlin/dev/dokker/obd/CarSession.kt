@@ -24,6 +24,8 @@ class CarSession(
     private val log: (LogEntry) -> Unit = {},
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
     private val store: CarStore = CarStore(),
+    /** The date and time, only for things that are saved. */
+    private val wall: () -> Long = System::currentTimeMillis,
 ) {
     private val mutableState = MutableStateFlow(CarState())
     val state: StateFlow<CarState> = mutableState.asStateFlow()
@@ -35,6 +37,10 @@ class CarSession(
     /** Saved facts about the connected car. */
     private var saved = store.car(null)
     private var engineOffSince: Long? = null
+
+    private val tyres = TyreMonitor(
+        state = { state.value }, update = { change -> mutableState.update { it.copy(tyres = change(it.tyres)) } }, now = now, wall = wall,
+    )
 
     private val tasks = Channel<Task>(Channel.UNLIMITED)
 
@@ -60,6 +66,18 @@ class CarSession(
         mutableState.update { it.copy(paused = paused) }
         wake.trySend(Unit)
     }
+
+    /** Checks again whether the car reports tyre pressures, whatever an earlier check found. */
+    fun checkTyres() {
+        if (state.value.phase != Phase.CONNECTED) return
+        tyres.checkNow()
+        wake.trySend(Unit)
+    }
+
+    /** The pressures from the label on the car, in bar. */
+    fun setTyreLabels(front: Double?, rear: Double?) = tyres.setLabels(front, rear)
+
+    fun setTyresConfirmed(confirmed: Boolean) = tyres.setConfirmed(confirmed)
 
     private fun add(task: Task) {
         tasks.trySend(task)
@@ -93,6 +111,7 @@ class CarSession(
     /** Work that was waiting or running cannot finish on a new link, so say so instead of leaving it hanging. */
     private fun linkLost(message: String) {
         while (tasks.tryReceive().isSuccess) Unit
+        tyres.linkLost()
         mutableState.update { car ->
             car.copy(
                 adapterReady = false, carHeard = false, readingFaults = false, lastError = message,
@@ -127,6 +146,7 @@ class CarSession(
                     vin = vin, supported = supported, faults = faults, readingFaults = false,
                 )
             }
+            tyres.connected(saved, carKnown = vin != null)
             onConnected()
             poll(elm, reader)
         } finally {
@@ -166,6 +186,8 @@ class CarSession(
                 val faults = reader.faults()
                 mutableState.update { it.copy(faults = faults, readingFaults = false) }
             }
+            tyres.skipWhileParked()
+            if (tyres.dueAt() <= now()) tyres.work(elm)
             // Something has to be asked now and then, or silence would look like a car that stopped answering.
             val keepAliveAt = (state.value.lastEcuReplyAt ?: 0) + KEEP_ALIVE_MS
             if (state.value.paused) {
@@ -180,7 +202,7 @@ class CarSession(
                 voltageDueAt = now() + Rate.SLOW.intervalMs
             }
             val next = dueAt.minByOrNull { it.value }
-            val nextAt = minOf(next?.value ?: Long.MAX_VALUE, voltageDueAt, keepAliveAt)
+            val nextAt = minOf(next?.value ?: Long.MAX_VALUE, voltageDueAt, minOf(keepAliveAt, tyres.dueAt()))
             if (nextAt > now()) {
                 pauseUntil(nextAt)
                 continue

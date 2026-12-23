@@ -108,6 +108,7 @@ private fun Requests(ui: MonitorUiState, connected: Boolean, actions: MonitorAct
                 Text("  ${preset.label}")
             }
         }
+        OutlinedButton(onClick = actions.checkTyres, enabled = connected && !ui.car.tyres.checking) { Text("Check tyre pressure") }
     }
     Row(
         Modifier
@@ -126,6 +127,7 @@ private fun Requests(ui: MonitorUiState, connected: Boolean, actions: MonitorAct
         Switch(ui.car.paused, onCheckedChange = null, enabled = connected)
     }
     run?.let { PresetResult(it) }
+    if (ui.car.tyres.steps.isNotEmpty() || ui.car.tyres.lastCheck != null) TyreCheckResult(ui.car.tyres)
 }
 
 @Composable

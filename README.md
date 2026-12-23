@@ -21,11 +21,11 @@ First version, built and tested with the simulated car only:
 - [x] Debug screen with the live message exchange, filters and preset requests
 - [x] Driving dashboard, upright and sideways, with one warning light at a time
 - [x] Engine health dashboard, with usual ranges and ten-minute trends
+- [x] Tyre pressure panel, shown only if a check finds that the car reports pressures. The requests are unconfirmed on a real Dokker
 
 Planned:
 
 - [ ] Scan screen for Renault-specific values: known list, or full scan with stop and resume
-- [ ] Tyre pressure panel, shown only if a check finds that the car reports pressures
 - [ ] Trip history
 - [ ] Bluetooth Low Energy adapters, such as the OBDLink CX
 
@@ -81,10 +81,12 @@ The main pieces of `core`, from the adapter upwards:
 | `CarSession` | Connects, scans, polls and reconnects. Everything that uses the adapter waits in its one queue |
 | `CarState` | Everything the screens show, including the two connection indicators |
 | `Limits` | Judges values against their usual ranges, works out turbo boost and picks the warning light |
-| `CarStore` | Facts saved per car, such as the outside air pressure |
+| `Tyres` | Decodes the tyre replies, decides whether the car reports pressures, and reads them every 30 seconds |
+| `CarStore` | Facts saved per car, such as the outside air pressure and the tyre check |
 | `Explainer`, `SessionLog` | Plain explanations of the raw messages, and the capped log behind the debug screen |
 | `pids.csv`, `dtcs.csv`, `renault.csv` | Definitions of the values and fault codes |
 | `limits.csv` | Usual ranges, danger limits and chart scales of Engine health |
+| `tyres.csv` | Limits and timing for tyre pressure |
 | `presets.csv`, `commands.csv`, `refusals.csv` | Debug buttons, and the explanations of commands and refusals |
 
 ### Add a standard value
@@ -199,7 +201,7 @@ After a Renault request, send `ATCRA` and `ATSH7DF`, and `ATFCSM0` if flow contr
 | 03 | Stored fault codes | Yes |
 | 07 | Pending fault codes | Yes |
 | 09 | Vehicle information, including the VIN | Yes |
-| 21 | Older Renault data by 1-byte identifier. Not part of standard OBD2 | Planned, for tyre pressure only |
+| 21 | Older Renault data by 1-byte identifier. Not part of standard OBD2 | Yes, for tyre pressure only |
 | 22 | Renault data by 2-byte identifier. Not part of standard OBD2 | Planned |
 
 Older Renault ECUs may use service 21 instead of 22. One reply often holds several values in one block.
@@ -381,7 +383,7 @@ It is not confirmed that these are pressures above the outside air, as a tyre ga
 
 ### Check whether the car supports it
 
-Run this once after connecting, when the engine ECU is already answering. Store the result for this car, and let the user run it again.
+The app runs this check two seconds after connecting, in two short parts so that live values keep moving. It stores the result for this car. **Car data** shows it with its date and a **Check again** button, and **Check tyre pressure** on the debug screen shows every request and reply.
 
 1. Send `ATSH745`, `ATCRA765`, `ATFCSH745`, `ATFCSD300000` and `ATFCSM1`. The last three are needed because the `2174` reply is longer than one message.
 2. Send `2171`, then `2174`.
@@ -398,7 +400,19 @@ Run this once after connecting, when the engine ECU is already answering. Store 
 | `NO DATA` to everything | Unknown. The body computer did not answer, or is on another bus | Hide it, and try again at the next connection |
 | A reply of the wrong length, or values outside the range | Unknown format | Hide it, and keep the raw reply |
 
-`NO DATA` must never be stored as "not supported". The pressure limits are sanity checks chosen for this app, not values from Renault.
+**Not fitted** and **Not available** are remembered, so the check does not run again by itself. The other results that hide the panel are checked again at the next connection. A car that has shown pressures before keeps its panel, in gray, when it stops answering.
+
+For a mix of failures, "Blocked" comes first, then "Unknown format", then "Unknown". Refusal codes that are not in the table count as "Blocked for now". `NO DATA` must never be stored as "not supported". The pressure limits are sanity checks chosen for this app, not values from Renault.
+
+### Low, over-inflated and flat
+
+These limits are starting guesses, in `core/src/main/resources/tyres.csv`. Enter the pressures from the car's label in **Car data** to use the first two.
+
+| State | When |
+| --- | --- |
+| Low | 20% or more below the label, or the car says so (format A) |
+| Over-inflated | 20% or more above the label, or the car says so (format A) |
+| Flat | Below 1.0 bar, or the car says so (format A) |
 
 ### Confirm it on the car
 
@@ -406,7 +420,9 @@ Run this once after connecting, when the engine ECU is already answering. Store 
 2. Let about 0.3 bar out of one tyre, drive for a few minutes and check that the right wheel changes. Repeat for another wheel to confirm the order.
 3. Pump the tyres back to the pressure on the car's label.
 
-Until this is done, label the panel "unconfirmed". The sensors measure periodically while driving, so a reading may be old when the car has been parked. The panel does not replace the car's own warning light or a gauge.
+4. Tick **I checked these readings with a gauge** in **Car data**. Until then, the panel says "Unconfirmed".
+
+ The sensors measure periodically while driving, so a reading may be old when the car has been parked. The panel does not replace the car's own warning light or a gauge.
 
 ## Safety rules
 

@@ -85,6 +85,18 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         session?.setPaused(paused)
     }
 
+    fun checkTyres() {
+        session?.checkTyres()
+    }
+
+    fun setTyreLabels(front: Double?, rear: Double?) {
+        session?.setTyreLabels(front, rear)
+    }
+
+    fun setTyresConfirmed(confirmed: Boolean) {
+        session?.setTyresConfirmed(confirmed)
+    }
+
     fun clearLog() = log.clear()
 
     fun logText(): String = log.text()

@@ -1,0 +1,12 @@
+# Tyre pressure settings.
+# THE LIMITS ARE STARTING GUESSES. THEY ARE NOT RENAULT FIGURES.
+# key,value,meaning
+low_percent,20,A tyre is low when it is this much or more below the pressure on the label
+high_percent,20,A tyre is over-inflated when it is this much or more above the pressure on the label
+flat_bar,1.0,A tyre below this is flat
+read_every_s,30,Time between two readings
+retry_waiting_s,60,Time between two tries while the sensors have no reading and the car is moving
+# At least one wheel must be in this range before a reply is taken for real pressures.
+min_bar,0.5,Lowest believable pressure
+max_bar_a,3.4,Highest believable pressure in format A
+max_bar_b,6.0,Highest believable pressure in format B

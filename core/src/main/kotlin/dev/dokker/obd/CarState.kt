@@ -81,6 +81,7 @@ data class CarState(
     /** How each row of limits.csv stands, by its id. */
     val judgements: Map<String, Judgement> = emptyMap(),
     val outsideAir: OutsideAir = OutsideAir.ASSUMED,
+    val tyres: TyreStatus = TyreStatus(),
 ) {
     val supportedPids: Set<Int> get() = supported.values.flatten().toSortedSet()
     val live: Boolean get() = phase == Phase.CONNECTED && carAnswering

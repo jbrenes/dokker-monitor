@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -80,18 +81,20 @@ fun DashboardCard(
 ) {
     val colors = cardColors(alarm, old)
     val shape = RoundedCornerShape(12.dp)
+    // Four cards next to each other on a small phone need every bit of width.
+    val narrow = LocalConfiguration.current.screenWidthDp in 600..800
     Column(
         modifier
             .clip(shape)
             .background(colors.background)
             .then(colors.border?.let { Modifier.border(BorderStroke(2.dp, it), shape) } ?: Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = if (narrow) 12.dp else 16.dp, vertical = 12.dp)
             .clearAndSetSemantics { contentDescription = spoken },
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), color = colors.text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            corner?.let { Text(it, color = colors.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
+            corner?.let { Text(it, Modifier.padding(start = 6.dp), color = colors.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
             if (alarm != Alarm.NONE) {
                 Icon(
                     painterResource(R.drawable.ic_warning), contentDescription = null, tint = colors.border ?: colors.accent,

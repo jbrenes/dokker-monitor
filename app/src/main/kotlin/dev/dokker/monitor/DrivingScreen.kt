@@ -46,6 +46,7 @@ import dev.dokker.obd.Level
 import dev.dokker.obd.Limits
 import dev.dokker.obd.Pids
 import dev.dokker.obd.Reading
+import dev.dokker.obd.TyreLevel
 import dev.dokker.obd.WarningLight
 import dev.dokker.obd.boost
 import dev.dokker.obd.engineRunning
@@ -136,6 +137,7 @@ private fun slots(ui: MonitorUiState): List<Slot> {
         Slot(1.37f, true) { CoolantCard(car, ui.now, it) }.takeIf { car.supports(Limits.get(Limits.COOLANT)) },
         Slot(1f, false) { BoostCard(car, ui.now, it) }.takeIf { car.supports(Limits.get(Limits.BOOST)) },
         Slot(0.95f, false) { BatteryCard(car, ui.now, it) },
+        Slot(1.53f, true) { TyreCard(car, ui.now, it) }.takeIf { car.tyres.panel },
     )
 }
 
@@ -221,6 +223,7 @@ private fun Lamp(light: WarningLight, ui: MonitorUiState, small: Boolean) {
     val silent = age(ui.car.silentFor(ui.now) ?: 0)
     val big = if (small) 40.dp else 72.dp
     val base = Modifier.heightIn(min = if (small) 60.dp else 104.dp).widthIn(min = if (small) 104.dp else 150.dp)
+    fun wheels(level: TyreLevel) = ui.car.tyres.wheelsAt(level).joinToString(" and ") { it.label }
     @Composable
     fun lit(danger: Boolean, spoken: String, content: @Composable () -> Unit) = Row(
         base.background(if (danger) colors.error else colors.tertiary, shape).padding(horizontal = 16.dp).clearAndSetSemantics { contentDescription = spoken },
@@ -241,6 +244,15 @@ private fun Lamp(light: WarningLight, ui: MonitorUiState, small: Boolean) {
         WarningLight.COOLANT_HOT -> lit(true, "Warning: coolant too hot") {
             Symbol(R.drawable.ic_thermometer, colors.onError, big)
             Symbol(R.drawable.ic_warning, colors.onError, big * 0.6f, Modifier.padding(start = 8.dp))
+        }
+        WarningLight.TYRE_FLAT -> lit(true, "Warning: ${wheels(TyreLevel.FLAT)} tyre flat") {
+            Symbol(R.drawable.ic_tyre, colors.onError, big)
+            Symbol(R.drawable.ic_warning, colors.onError, big * 0.6f, Modifier.padding(start = 8.dp))
+        }
+        // The symbol has its own exclamation mark.
+        WarningLight.TYRE_PRESSURE -> {
+            val parts = listOf(TyreLevel.LOW, TyreLevel.OVER_INFLATED).filter { ui.car.tyres.wheelsAt(it).isNotEmpty() }
+            lit(false, "Warning: " + parts.joinToString { "${wheels(it)} tyre ${it.label()}" }) { Symbol(R.drawable.ic_tyre, colors.onTertiary, big) }
         }
     }
 }

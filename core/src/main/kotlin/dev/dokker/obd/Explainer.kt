@@ -32,6 +32,8 @@ object Explainer {
                 val pid = command.drop(2).toInt(16)
                 "Ask for " + (Pids.definitions[pid]?.name?.lowercase() ?: if (Pids.isSupportMask(pid)) "the list of supported values" else "value ${command.drop(2)}")
             }
+            command == "2171" -> "Ask whether the car has wheel sensors"
+            command == "2174" || command in TyreFormat.B.requests -> "Ask for tyre pressure"
             command.startsWith("22") -> "Ask for Renault value ${command.drop(2)}" + (RenaultValues.find(command.drop(2))?.let { ": ${it.name.lowercase()}" } ?: "")
             else -> "Ask the car"
         }
@@ -79,6 +81,8 @@ object Explainer {
 
     fun message(message: EcuMessage): String {
         val d = message.data
+        // The whole reply tells more than its first bytes, so this only covers complete ones.
+        if (message.ecu == EcuAddress.BODY.reply && d.size > 2) tyreRequest(d)?.let { return Tyres.meaning(Tyres.decode(it, d)) }
         return when (d[0]) {
             0x41 -> liveValue(d)
             0x43 -> "stored faults: " + codes(d)
@@ -90,6 +94,12 @@ object Explainer {
             else -> "${d.size} bytes"
         }
     }
+
+    private fun tyreRequest(d: IntArray): String? = when {
+        d[0] == 0x61 -> "21%02X".format(d[1])
+        d[0] == 0x62 -> "22%02X%02X".format(d[1], d[2])
+        else -> null
+    }?.takeIf { request -> TyreFormat.entries.any { request in it.requests } }
 
     private fun renault(message: EcuMessage): String {
         val d = message.data

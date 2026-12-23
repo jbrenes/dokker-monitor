@@ -78,6 +78,9 @@ class MainActivity : ComponentActivity() {
                         clearLog = model::clearLog,
                         runPreset = model::runPreset,
                         setPaused = model::setPaused,
+                        checkTyres = model::checkTyres,
+                        setTyreLabels = model::setTyreLabels,
+                        setTyresConfirmed = model::setTyresConfirmed,
                     ),
                 )
             }

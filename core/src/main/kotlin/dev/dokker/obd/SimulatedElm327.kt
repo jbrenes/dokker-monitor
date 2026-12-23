@@ -193,7 +193,7 @@ class SimulatedElm327(
         fun usual(wheel: Int) = Tyre(if (wheel < 2) 2.31 else 2.5, 0)
         return List(4) { wheel ->
             when {
-                scenario == SimScenario.TYRE_WAITING -> Tyre(null, 1)
+                scenario == SimScenario.TYRE_WAITING && seconds() < SENSORS_WAKE_S -> Tyre(null, 1)
                 scenario == SimScenario.TYRE_MISSING && wheel == 3 -> Tyre(null, 1)
                 scenario == SimScenario.TYRE_LOW && wheel == 3 -> Tyre(1.8, 6)
                 scenario == SimScenario.TYRE_FLAT && wheel == 1 -> Tyre(0.4, 4)
@@ -330,6 +330,7 @@ class SimulatedElm327(
     companion object {
         val VIN = SimScenario.NORMAL.vin
         const val STOPS_AFTER_S = 20
+        const val SENSORS_WAKE_S = 150
         private val NO_DATA = listOf("NO DATA")
         private val SUPPORTED = sortedSetOf(0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0x20, 0x21, 0x23, 0x31)
     }

@@ -1,5 +1,8 @@
 package dev.dokker.monitor
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +62,15 @@ class ScreensTest {
         val shown = speed.format(driven.car.readings.getValue(Pids.SPEED).value)
         compose.onNodeWithContentDescription("Vehicle speed: $shown km/h").assertIsDisplayed()
         shot("live-dark")
+    }
+
+    @Test @Config(qualifiers = "w390dp-h1900dp-xhdpi") fun allValuesLargeFont() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                MonitorTheme(true) { MonitorApp(ui(), BluetoothStatus.Off, MonitorActions(), Tab.LIVE, startView = LiveView.ALL) }
+            }
+        }
+        shot("live-large-font")
     }
 
     @Test fun liveLight() {

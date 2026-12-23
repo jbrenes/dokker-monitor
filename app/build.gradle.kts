@@ -15,8 +15,8 @@ android {
         applicationId = "dev.dokker.monitor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
     }
 
     // A fixed key in the project, so a build from any computer can update an installed app.

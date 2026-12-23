@@ -29,6 +29,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -68,6 +69,21 @@ fun ValueWithUnit(value: String, unit: String, style: TextStyle, unitStyle: Text
     Text(unit, Modifier.alignByBaseline().padding(start = 6.dp), color = unitColor, style = unitStyle, maxLines = 1, softWrap = false)
 }
 
+/** The look that every card of the Live tab shares. */
+val CardShape = RoundedCornerShape(12.dp)
+val CARD_GAP = 12.dp
+val CARD_PADDING = 16.dp
+
+/** The numbers on Engine health and All values, which show many more cards than Driving. */
+val MANY_CARDS_NUMBER = 32.sp
+
+@Composable
+fun CardTitle(text: String, colors: CardColors, modifier: Modifier = Modifier, maxLines: Int = 1) =
+    Text(text, modifier, color = colors.text, style = MaterialTheme.typography.titleSmall, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+
+fun Modifier.card(colors: CardColors): Modifier =
+    clip(CardShape).background(colors.background).then(colors.border?.let { Modifier.border(BorderStroke(2.dp, it), CardShape) } ?: Modifier)
+
 /** One card on Driving. TalkBack reads [spoken] as a single sentence. */
 @Composable
 fun DashboardCard(
@@ -80,20 +96,17 @@ fun DashboardCard(
     content: @Composable ColumnScope.(CardColors) -> Unit,
 ) {
     val colors = cardColors(alarm, old)
-    val shape = RoundedCornerShape(12.dp)
     // Four cards next to each other on a small phone need every bit of width.
     val narrow = LocalConfiguration.current.screenWidthDp in 600..800
     Column(
         modifier
-            .clip(shape)
-            .background(colors.background)
-            .then(colors.border?.let { Modifier.border(BorderStroke(2.dp, it), shape) } ?: Modifier)
-            .padding(horizontal = if (narrow) 12.dp else 16.dp, vertical = 12.dp)
+            .card(colors)
+            .padding(horizontal = if (narrow) 12.dp else CARD_PADDING, vertical = 12.dp)
             .clearAndSetSemantics { contentDescription = spoken },
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), color = colors.text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CardTitle(title, colors, Modifier.weight(1f))
             corner?.let { Text(it, Modifier.padding(start = 6.dp), color = colors.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
             if (alarm != Alarm.NONE) {
                 Icon(
@@ -107,9 +120,9 @@ fun DashboardCard(
 }
 
 @Composable
-fun CardNumber(value: String, unit: String, colors: CardColors, modifier: Modifier = Modifier) = ValueWithUnit(
+fun CardNumber(value: String, unit: String, colors: CardColors, modifier: Modifier = Modifier, size: TextUnit = 42.sp) = ValueWithUnit(
     value, unit,
-    style = MaterialTheme.typography.displayMedium.tabular().copy(fontSize = 42.sp, lineHeight = 46.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold),
+    style = MaterialTheme.typography.displayMedium.tabular().copy(fontSize = size, lineHeight = size * 1.1f, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold),
     unitStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
     color = colors.number, unitColor = colors.text, modifier = modifier,
 )

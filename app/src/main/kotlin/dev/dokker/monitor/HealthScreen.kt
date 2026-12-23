@@ -1,10 +1,8 @@
 package dev.dokker.monitor
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,9 +36,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.dokker.obd.CarState
 import dev.dokker.obd.Level
 import dev.dokker.obd.Limit
@@ -82,14 +78,14 @@ fun HealthScreen(ui: MonitorUiState) {
     val rows = car.limits.filter { car.supports(it) }.groupBy { it.group }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
     ) {
         Group.entries.chunked(if (LocalDensity.current.fontScale > 1.3f) 2 else 4).forEach { part ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                 for (group in part) IndicatorTile(group, car.health(rows[group.id].orEmpty(), ui.now), Modifier.weight(1f))
             }
         }
-        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(22.dp, 12.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(2.dp)))
             Text(
                 "Usual range. Charts show the last 10 minutes.", Modifier.padding(start = 8.dp),
@@ -99,7 +95,7 @@ fun HealthScreen(ui: MonitorUiState) {
         for (group in Group.entries) rows[group.id]?.let { GroupCard(group, it, car, ui.now) }
         Text(
             "The usual ranges are starting guesses, not Renault figures. You can change them in Car data.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -119,11 +115,9 @@ private fun IndicatorTile(group: Group, health: Health, modifier: Modifier) {
         Health.DANGER -> c.onError
         Health.UNKNOWN -> c.onSurfaceVariant
     }
-    val shape = RoundedCornerShape(12.dp)
     Column(
         modifier
-            .background(background, shape)
-            .then(if (lit) Modifier else Modifier.border(1.dp, c.outlineVariant, shape))
+            .background(background, CardShape)
             .heightIn(min = 80.dp)
             .padding(4.dp)
             .clearAndSetSemantics {
@@ -148,13 +142,13 @@ private fun IndicatorTile(group: Group, health: Health, modifier: Modifier) {
 
 @Composable
 private fun GroupCard(group: Group, rows: List<Limit>, car: CarState, now: Long) {
-    Text(group.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+    Text(group.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
     val c = MaterialTheme.colorScheme
     // An affected value gets a card of its own, so that only that value is highlighted.
     val affected = rows.filter { car.judgements[it.id]?.level in setOf(Level.ATTENTION, Level.DANGER) }
     for (limit in affected) ValueRow(limit, car, now, Modifier.fillMaxWidth(), highlighted = true)
     val others = rows - affected.toSet()
-    if (others.isNotEmpty()) Column(Modifier.fillMaxWidth().background(c.surfaceContainerHigh, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp)) {
+    if (others.isNotEmpty()) Column(Modifier.fillMaxWidth().background(c.surfaceContainerHigh, CardShape).padding(horizontal = CARD_PADDING)) {
         others.forEachIndexed { i, limit ->
             if (i > 0) HorizontalDivider(color = c.outlineVariant)
             ValueRow(limit, car, now, Modifier.fillMaxWidth(), highlighted = false)
@@ -167,37 +161,29 @@ private fun ValueRow(limit: Limit, car: CarState, now: Long, modifier: Modifier,
     val c = MaterialTheme.colorScheme
     val reading = car.reading(limit)
     val old = reading != null && car.isOld(reading, now)
-    val danger = car.judgements[limit.id]?.level == Level.DANGER
-    val solid = highlighted && danger && !old
-    val colors = when {
-        old || !highlighted -> cardColors(Alarm.NONE, old)
-        danger -> cardColors(Alarm.DANGER, false)
-        else -> CardColors(c.tertiaryContainer, c.tertiary, c.tertiary, c.tertiary, c.tertiary)
+    val alarm = when {
+        !highlighted -> Alarm.NONE
+        car.judgements[limit.id]?.level == Level.DANGER -> Alarm.DANGER
+        else -> Alarm.ATTENTION
     }
+    val colors = cardColors(alarm, old)
+    val solid = highlighted && !old
     val value = reading?.let { limit.format(it.value) } ?: "–"
     val status = status(limit, car, reading, old, now)
-    val shape = RoundedCornerShape(12.dp)
-    val frame = if (!highlighted) Modifier else Modifier
-        .background(if (old) c.surfaceContainerHigh else colors.background, shape)
-        .border(BorderStroke(2.dp, if (danger) c.error else c.tertiary), shape)
-        .padding(horizontal = 14.dp)
     Row(
-        modifier.then(frame).padding(vertical = 12.dp).clearAndSetSemantics { contentDescription = "${limit.name}: $value ${limit.unit}. $status" },
+        modifier.then(if (highlighted) Modifier.card(colors).padding(horizontal = CARD_PADDING) else Modifier)
+            .padding(vertical = 12.dp).clearAndSetSemantics { contentDescription = "${limit.name}: $value ${limit.unit}. $status" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(limit.name, color = if (solid) colors.text else c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            ValueWithUnit(
-                value, limit.unit, MaterialTheme.typography.headlineMedium.tabular().copy(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
-                MaterialTheme.typography.bodyMedium, colors.number, colors.text,
-            )
+            CardTitle(limit.name, colors, maxLines = 2)
+            CardNumber(value, limit.unit, colors, size = MANY_CARDS_NUMBER)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (highlighted) Symbol(R.drawable.ic_warning, if (old) (if (danger) c.error else c.tertiary) else colors.accent, 16.dp, Modifier.padding(end = 4.dp))
-                Text(status, color = colors.text, style = MaterialTheme.typography.bodySmall.tabular())
+                if (highlighted) Symbol(R.drawable.ic_warning, colors.border ?: colors.accent, 18.dp, Modifier.padding(end = 4.dp))
+                CardStatus(status, colors)
             }
         }
-        val range = if (highlighted && !old) (if (solid) c.onError.copy(alpha = 0.2f) else c.secondaryContainer) else c.secondaryContainer
-        TrendChart(limit, reading, now, if (old) colors.number else colors.accent, range, if (highlighted && !old) colors.background else c.surfaceContainerHigh)
+        TrendChart(limit, reading, now, colors.accent, if (solid) colors.accent.copy(alpha = 0.2f) else c.secondaryContainer, colors.background)
     }
 }
 
